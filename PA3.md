@@ -3,7 +3,7 @@
 Team 23120225 (Trần Gia Cường) · 23120226 (Nguyễn Ngọc Đại) · 23120229 (Nguyễn Hà Đạt).
 Submitted commit: tag `pa3`. Repository (public): https://github.com/datkrb/LeeTKOB
 
-> **TODO before tagging** — every line marked TODO is filled in from a real run; nothing here
+> **Team checklist: [`docs/pa3-handoff.md`](docs/pa3-handoff.md).** **TODO before tagging** — every line marked TODO is filled in from a real run; nothing here
 > is a placeholder for a number we did not measure.
 
 ## Deployment
