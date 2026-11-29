@@ -30,7 +30,11 @@ const VIOLATION = [
   '}',
 ].join('\n');
 
-const acceptAll = async () => ({ status: 'accepted', compileOutput: '', judgeOutput: '2/2' });
+const acceptAll = async () => ({
+  status: /** @type {'accepted'} */ ('accepted'),
+  compileOutput: '',
+  judgeOutput: '2/2',
+});
 // A fake model: says the semantic constraint is violated on line 5.
 const fakeModel = async () => ({
   provider: 'fake',
@@ -52,6 +56,7 @@ const fakeModel = async () => ({
 });
 const deps = { judgeCode: acceptAll, callModel: fakeModel, modelOff: false, random: () => 0.99 };
 
+/** @param {any} app @param {string} [who] @param {any} [body] */
 async function createLab(app, who = 'ta_a', body = LAB) {
   return app.as(who).post('/api/labs', body);
 }
@@ -141,9 +146,9 @@ test('a student submission goes onto the queue, not straight to the judge', asyn
     assert.equal(res.status, 202);
     assert.equal(res.body.status, 'queued');
     assert.match(res.body.notice, /review/i);
-    const job = app.db
-      .prepare('SELECT status FROM judge_jobs WHERE submission_id = ?')
-      .get(res.body.id);
+    const job = /** @type {{ status: string } | undefined} */ (
+      app.db.prepare('SELECT status FROM judge_jobs WHERE submission_id = ?').get(res.body.id)
+    );
     assert.equal(job?.status, 'queued');
 
     // Another class's student cannot submit; an empty or huge submission is refused.
