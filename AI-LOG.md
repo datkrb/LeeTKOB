@@ -92,3 +92,32 @@ student kept it in a local `.env`). The 2026-11-10 entry above is kept as writte
 follow the Kept/Changed/Rejected/By hand format in full.
 By hand: Cường edited the rules file and AI-LOG in his own commits (with Gemini assistance, per
 his entry); the student created the free-tier key and decided the final claim. No code by hand.
+
+## 2026-11-29 — PA#3 product flow, deployment stack (Nguyễn Hà Đạt)
+
+Tool: Claude Code (Opus 5.5).
+Asked for: read the PA#3 rubric and brief, then finish what was missing after the team's
+branches: the TA → student → review-queue flow in the product, and a way to deploy it.
+Kept: `docs/contract/labs.md` (contract commit first), `test/unit/lab-flow.test.js` (red before
+the routes), the routes in `src/app.js`, the `/app` screens, the accounts-only seed and
+`TOKEN_<NAME>` overrides (test first), `Dockerfile`, `docker-compose.yml`, `deploy/`, README and
+the `PA3.md` draft. Đại's `feat/sandbox-runner` was merged into this branch unchanged; its M1–M9
+suite passed locally (10/10) before anything was built on it. The whole stack was run with
+`docker compose` on the student's machine: the sort-merge lab, three submissions judged in real
+sandbox containers, hard-rule evidence on line 11, `ta_b` refused with 404.
+Changed: the first test run had two failures. One was the test's fault: `createLab(app,
+undefined)` fell back to the default `ta_a`, so the "no token" case was not one — fixed in its
+own commit (`0ce2cb4`) before any code, assertion unchanged. The other was a real bug the test
+caught: after a TA decided every constraint verdict, Publish still refused, because the PA#2
+rule counts the submission-level verdict, which nothing cleared. The fix settles the
+submission's decision once all its routed verdicts are decided. Publish also now waits for
+submissions still queued or judging.
+Rejected: the assistant first claimed the worker never called the real model (no `callModel`
+passed in `src/worker.js`); reading `src/checker.js` showed Gemini is the default when
+`MODEL_OFF` is unset, so nothing was changed there. The assistant's `taskkill /IM node.exe` to
+stop the local server was blocked by the permission layer (it would kill every Node process
+on the machine); it stopped only the two processes it had started instead. The PA#2 demo seed
+(two labs with invented verdicts) was kept off the deployment: criterion 1 needs labs created
+by a TA, not by a seed.
+By hand: none of the code. The student chooses the VM, holds the model key, runs the real
+dev-set command, records the walk-through and decides the self-assessment.
