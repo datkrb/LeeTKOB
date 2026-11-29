@@ -273,7 +273,8 @@ const isDirectRun =
 
 if (isDirectRun) {
   const dbPath = process.env.DB_PATH || 'data/leetkob.db';
-  const db = open(dbPath);
+  // Same seed choice as the server: whichever process opens an empty database first seeds it.
+  const db = open(dbPath, { seed: process.env.SEED === 'accounts' ? 'accounts' : 'demo' });
   /** @type {Parameters<typeof processJob>[2]['judgeCode']} */
   let judgeCode;
   try {
