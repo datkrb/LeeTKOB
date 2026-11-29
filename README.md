@@ -53,16 +53,17 @@ not secrets.
 
 - `.env` is git-ignored. [`.env.example`](.env.example) lists every variable, without values.
   Today the server reads only `PORT`.
-- **Model: Google Gemini, `gemini-2.5-flash`, free tier.** The team's API key belongs to a
-  Google AI Studio project **with no billing account attached**, so it cannot incur any charge:
-  the spending cap is **0 USD**. Requests over the free-tier rate limits are refused by Google,
-  not billed. The key lives only in each member's local `.env` (`LLM_API_KEY`), never in the
-  repository, a prompt or CI. If we ever attach billing (PA#3 or later), we set a budget cap at
-  the provider first and update this paragraph with the cap and the measured cost of one lab.
-- **What one lab costs:** 0 USD on the free tier. At paid list prices, one lab of 80
-  submissions costs what [`PA3.md`](PA3.md#cost-of-one-lab) computes from the committed dev
-  run (tokens per call × price × calls per lab). The worker stops calling the model for a lab
-  once its logged spend reaches `LLM_MAX_USD_PER_LAB` (semantic verdicts then become `unsure`).
+- **Model: Google Gemini, `gemini-3.5-flash-lite` (code default `gemini-2.5-flash`), free tier.**
+  The team's API key belongs to a Google AI Studio project **with no billing account attached**,
+  so it cannot incur any charge: the spending cap is **0 USD**. Requests over the free-tier rate
+  limits are refused by Google, not billed. The key lives only in each member's local `.env`
+  (`LLM_API_KEY`), never in the repository, a prompt or CI.
+- **What one lab costs:** **0 USD** billed on the free tier. At paid reference rates (`$0.30/1M`
+  input, `$2.50/1M` output) measured from [`eval-runs/dev-run/call-log.jsonl`](eval-runs/dev-run/call-log.jsonl)
+  (avg 883 prompt + 77 output tokens/call = `$0.000458`/call), **one lab of 80 submissions costs
+  `$0.0366`** (~`$0.037`). See [`PA3.md`](PA3.md#cost-of-one-lab) for the full arithmetic. The
+  worker stops calling the model for a lab once its logged spend reaches `LLM_MAX_USD_PER_LAB`
+  (semantic verdicts then become `unsure`).
 - The assistant's permissions (allowed / ask first / never) are in
   [`docs/permissions.md`](docs/permissions.md) and enforced for Claude Code by
   [`.claude/settings.json`](.claude/settings.json). Rules for the assistant: [`AGENTS.md`](AGENTS.md).
