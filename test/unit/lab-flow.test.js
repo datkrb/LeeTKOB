@@ -80,7 +80,11 @@ test('a TA cannot create a lab in another class, a student cannot create one', a
   try {
     assert.equal((await createLab(app, 'ta_a', { ...LAB, classId: 2 })).status, 403);
     assert.equal((await createLab(app, 'stu1')).status, 403);
-    assert.equal((await createLab(app, undefined)).status, 401);
+    const anon = await app.raw('POST', '/api/labs', {
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(LAB),
+    });
+    assert.equal(anon.status, 401);
   } finally {
     await app.close();
   }
