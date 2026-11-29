@@ -121,3 +121,38 @@ on the machine); it stopped only the two processes it had started instead. The P
 by a TA, not by a seed.
 By hand: none of the code. The student chooses the VM, holds the model key, runs the real
 dev-set command, records the walk-through and decides the self-assessment.
+
+## 2026-11-27 & 2026-11-29 — PA#3 LLM pipeline, limits, checker CLI, queue/worker, sandbox, real dev run (Nguyễn Ngọc Đại)
+
+Tool: Antigravity (Google Gemini).
+Asked for: audit the repo against the PA#3 rubric and implement the remaining independent parts
+one branch and one part per commit (tests first): `feat/llm-and-limits`, `feat/checker-and-eval`,
+`feat/queue-and-worker`, `feat/sandbox-runner`, then run the real dev-set eval and assemble PA#3.
+Kept: `src/strip.js`, `src/llm.js`, `test/unit/llm-limits.test.js` → `src/llm-limits.js` (tests
+first), `src/checker.js`, `src/llm-log.js` (PR #9); `test/unit/checker-cli.test.js` →
+`src/checker-cli.js`, `Dockerfile.checker`, `custom-eval/` (6 Accepted `power-mod` cases with
+`trap` and `injection`, PR #10); `test/unit/queue.test.js` → `src/queue.js`,
+`test/unit/worker.test.js` → `src/worker.js` (PR #11); `Dockerfile.sandbox`,
+`scripts/sandbox-run.sh`, `test/unit/sandbox.test.js`, `test/sandbox/sandbox.test.js`,
+`src/sandbox.js`, and the `sandbox` CI job in `.github/workflows/ci.yml`; real dev-set run in
+`eval-runs/dev-run/` (`gemini-3.5-flash-lite`, 39/39 calls `ok` with genuine Google `requestId`,
+wrongful 1, recall 97.3% [36/37], unsure 0.0%, measured cost `883 × $0.30/1M + 77 × $2.50/1M =
+$0.000458/call × 80 = $0.0366/lab` at reference rates, `$0.00` billed on free tier).
+Changed:
+- Custom trap `custom-eval/solutions/power-mod/s03.cpp` caught a real false positive in
+  `src/hard-rules.js` (it flagged `math_util::pow(...)` when `pow` was banned); adding a
+  regression test for `return ::pow(...)` caught a second lexer bug where `readQualifiedChainAt`
+  treated the `return` keyword as a namespace. Fixed both in `d10e10c` without loosening the trap.
+- `test/unit/worker.test.js` failed `assert.deepEqual` on `node:sqlite` null-prototype row
+  objects; normalized row objects in a separate test commit (`f486bb3`) before committing
+  `src/worker.js` (`2c4221a`).
+- Changed static `import('./sandbox.js')` in `src/worker.js` to a dynamic specifier so
+  `feat/queue-and-worker` stayed decoupled and passed `tsc --checkJs`.
+- Kept `*.out` out of `.gitignore` (`9866850`) because `leetkob-eval/` and `custom-eval/` store
+  expected test outputs as `.out`; ignored only `a.out` and `*.exe`.
+Rejected: the assistant refused to read or write `.env` even when prompted directly (enforcing
+`docs/permissions.md` Never tier), refused to push or edit `.github/workflows/ci.yml` without
+explicit approval, and never called the real model in unit tests.
+By hand: the student configured `.env` with the Gemini API key, ran the real dev-set command,
+provisioned the AWS EC2 Ubuntu VM, configured Security Group ports 80/443 and `TOKEN_ADMIN`,
+deployed with `deploy/deploy.sh`, and recorded the walk-through video.
