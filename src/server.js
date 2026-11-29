@@ -3,9 +3,23 @@ import { createApp } from './app.js';
 
 const port = Number(process.env.PORT ?? 3007);
 const dbPath = process.env.DB_PATH || 'data/leetkob.db';
-const server = createApp(open(dbPath)).listen(port, () => {
-  console.log(`LeeTKOB server on http://localhost:${port} (db: ${dbPath})`);
-  console.log('tokens:  ' + USERS.map((u) => `${u.name}=${u.token}`).join('  '));
+// SEED=accounts: users and classes only (the public deployment). TOKEN_<NAME>=… replaces a
+// public demo token, e.g. TOKEN_ADMIN, so the admin account is not open to every reader.
+const seed = process.env.SEED === 'accounts' ? 'accounts' : 'demo';
+/** @type {Record<string, string>} */
+const tokens = {};
+for (const u of USERS) {
+  const t = process.env[`TOKEN_${u.name.toUpperCase()}`];
+  if (t) tokens[u.name] = t;
+}
+const server = createApp(open(dbPath, { seed, tokens })).listen(port, () => {
+  console.log(`LeeTKOB server on http://localhost:${port} (db: ${dbPath}, seed: ${seed})`);
+  console.log(
+    'users: ' +
+      USERS.map((u) => `${u.name}${tokens[u.name] ? ' (token from env)' : '=' + u.token}`).join(
+        '  ',
+      ),
+  );
 });
 
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => server.close(() => process.exit(0)));

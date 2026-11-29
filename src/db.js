@@ -114,12 +114,20 @@ CREATE TABLE IF NOT EXISTS llm_call_logs (
 );
 `;
 
-function seed(db) {
+/**
+ * @param {import('node:sqlite').DatabaseSync} db
+ * @param {'demo' | 'accounts'} kind
+ * @param {Record<string, string>} tokens
+ */
+function seed(db, kind, tokens) {
   const u = db.prepare('INSERT INTO users (id, name, role, token) VALUES (?, ?, ?, ?)');
-  for (const x of USERS) u.run(x.id, x.name, x.role, x.token);
+  for (const x of USERS) u.run(x.id, x.name, x.role, tokens[x.name] || x.token);
   db.exec(`
     INSERT INTO class_staff VALUES (1, 2), (2, 3);
     INSERT INTO enrollments VALUES (1, 4), (1, 5), (2, 6);
+  `);
+  if (kind === 'accounts') return;
+  db.exec(`
     INSERT INTO labs (id, class_id, title) VALUES (1, 1, 'Merge sort'), (2, 2, 'Merge sort');
     INSERT INTO submissions (id, lab_id, student_id, verdict, decision) VALUES
       (1, 1, 4, 'violation', NULL),
@@ -128,8 +136,13 @@ function seed(db) {
   `);
 }
 
-/** @param {string} [dbPath] */
-export function open(dbPath = ':memory:') {
+/**
+ * @param {string} [dbPath]
+ * @param {{ seed?: 'demo' | 'accounts', tokens?: Record<string, string> }} [options]
+ *   `seed: 'accounts'` creates users and classes only (the public deployment); `tokens` maps a
+ *   user name to the token to store instead of the public demo value.
+ */
+export function open(dbPath = ':memory:', { seed: kind = 'demo', tokens = {} } = {}) {
   if (dbPath !== ':memory:') {
     mkdirSync(dirname(dbPath), { recursive: true });
   }
@@ -140,6 +153,6 @@ export function open(dbPath = ':memory:') {
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
   const { n } = /** @type {{ n: number }} */ (db.prepare('SELECT COUNT(*) AS n FROM users').get());
-  if (n === 0) seed(db);
+  if (n === 0) seed(db, kind, tokens);
   return db;
 }

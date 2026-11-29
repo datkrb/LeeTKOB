@@ -59,12 +59,38 @@ not secrets.
   not billed. The key lives only in each member's local `.env` (`LLM_API_KEY`), never in the
   repository, a prompt or CI. If we ever attach billing (PA#3 or later), we set a budget cap at
   the provider first and update this paragraph with the cap and the measured cost of one lab.
-- **What one lab costs:** 0 USD on the free tier. Nothing in this repository calls the model
-  yet; the constraint checker arrives in PA#3, and the app's own cap per lab
-  (`LLM_MAX_USD_PER_LAB`) will be enforced there.
+- **What one lab costs:** 0 USD on the free tier. At paid list prices, one lab of 80
+  submissions costs what [`PA3.md`](PA3.md#cost-of-one-lab) computes from the committed dev
+  run (tokens per call × price × calls per lab). The worker stops calling the model for a lab
+  once its logged spend reaches `LLM_MAX_USD_PER_LAB` (semantic verdicts then become `unsure`).
 - The assistant's permissions (allowed / ask first / never) are in
   [`docs/permissions.md`](docs/permissions.md) and enforced for Claude Code by
   [`.claude/settings.json`](.claude/settings.json). Rules for the assistant: [`AGENTS.md`](AGENTS.md).
+
+## The product (PA#3)
+
+`npm start` serves the API and `/app`; `npm run worker` takes jobs off the queue. Contract:
+[`docs/contract/labs.md`](docs/contract/labs.md).
+
+1. A TA signs in on `/app` with a token and creates a lab in their class: `statement.md`,
+   `constraints.json` and the `.in`/`.out` test files.
+2. A student submits C++17. The request only stores it and puts a job on the queue
+   (`src/queue.js`, SQLite, atomic claim); the student is told about the constraint review.
+3. The worker (`src/worker.js`, a separate process) compiles and runs it in the sandbox
+   (`src/sandbox.js`, `Dockerfile.sandbox`), one container per test: no network, CPU and
+   wall-clock limits (the container is removed), memory = memory+swap, PID and output limits,
+   uid 10001, read-only root, no mounts, no socket, no environment.
+4. Accepted code goes through the hard rules (`src/hard-rules.js`, a C++ tokenizer, not a text
+   search); only the remaining semantic constraints go to the model, with comments and the
+   student's name stripped (`src/strip.js`). Its output is schema-checked and every evidence line
+   must match the code, else `unsure`; a call past `LLM_TIMEOUT_MS` is `unsure`.
+5. Every violation, every unsure and 10 % of passes land in the TA's review queue
+   (`/app#/lab/<id>/review`). Publish refuses while anything is queued, judging or unreviewed.
+
+Sandbox attacks M1–M9 (`test/sandbox/`) need Docker: `docker build -f Dockerfile.sandbox -t
+leetkob-sandbox . && npm run test:sandbox`. CI runs them in the `sandbox` job.
+
+Deployment: [`deploy/README.md`](deploy/README.md) (`docker-compose.yml`, `deploy/deploy.sh`).
 
 ## Constraint checker CLI & Docker image (PA#3)
 
@@ -102,6 +128,10 @@ cases), verified with `g++ -std=c++17 -O2` and `leetkob-eval/eval.mjs`.
 | Path | What it is |
 |---|---|
 | `docs/contract/publish.md` | the contract of `POST /api/labs/{labId}/publish` |
+| `docs/contract/labs.md` | labs, submissions, review queue (PA#3) |
+| `public/app.html` | the TA and student screens (`/app`) |
+| `src/queue.js`, `src/worker.js`, `src/sandbox.js`, `Dockerfile.sandbox` | queue, worker, sandbox |
+| `Dockerfile`, `docker-compose.yml`, `deploy/` | the public deployment |
 | `src/app.js`, `src/http.js` | the routes and the problem-details helper |
 | `src/grades.js` | pure logic, unit tested |
 | `src/hard-rules.js` | syntax-aware C++ ban-list checker |

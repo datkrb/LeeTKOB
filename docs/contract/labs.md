@@ -1,0 +1,70 @@
+# Contract: labs, submissions and the constraint review queue (PA#3)
+
+Same conventions as [`publish.md`](publish.md): bearer token, JSON bodies, RFC 9457 problem
+details, ids are positive integers. "Staff of a class" means a TA of that class or an admin.
+A resource the caller may not see is a `404`, never a `403`, so its existence does not leak.
+
+## 1. `POST /api/labs` — a TA creates a lab
+
+Body:
+
+```json
+{
+  "classId": 1,
+  "title": "Merge sort",
+  "statement": "…markdown…",
+  "tests": [{ "input": "3\n3 1 2\n", "output": "1 2 3\n" }],
+  "constraints": [{ "text": "Do not call …`std::sort`…", "deduction": 3 }]
+}
+```
+
+- `title` 1–200 chars; `statement` a string up to 100 000 chars; `tests` 1–50 pairs of strings
+  (each up to 1 MB); `constraints` 1–20, each `text` 1–2 000 chars and `deduction` a number
+  0–10 (points out of 10, chosen by the TA). Anything else: `400 invalid-body`.
+- Constraint codes are `C1`, `C2`, … in the order given. Each constraint's `kind` is `hard` when
+  its text starts with "Do not use" or "Do not call" (a ban list, decided by code), otherwise
+  `semantic` (decided by the model, reviewed by the TA).
+- Who: staff of `classId`. A student or a TA of another class: `403 forbidden`. No token: `401`.
+- `201` with `{ id, classId, title, testCount, constraints: [{ code, text, kind, deduction }] }`.
+
+## 2. `GET /api/labs` and `GET /api/labs/{labId}`
+
+- The list holds the labs of every class the caller is staff of or enrolled in.
+- The detail is visible to staff and students of the lab's class; others get `404`. Students
+  never receive `tests`; staff do.
+
+## 3. `POST /api/labs/{labId}/submissions` — a student submits
+
+- Body `{ "code": "<C++17 source>" }`, 1 to 65 536 characters, else `400 invalid-body`.
+- Who: a student enrolled in the lab's class; anyone else `404`.
+- The submission is stored and a job is put on the queue **in one transaction**; nothing is
+  compiled in the request. `202` with `{ id, status: "queued", notice }`. `notice` tells the
+  student that Accepted code is reviewed against the lab's constraints (brief §3: "students are
+  told about the review when they submit").
+
+## 4. `GET /api/submissions/{id}`
+
+- Visible to the student who submitted it and to staff of the lab's class; others `404`.
+- `{ id, labId, status, judgeOutput, compileOutput, createdAt, judgedAt }`; `status` is
+  `queued`, `judging`, `accepted`, `failed` or `error`.
+- Staff also get `verdicts` (per constraint). The student gets `verdicts` only once the lab is
+  published; before that, only the judge result.
+
+## 5. `GET /api/labs/{labId}/review` — the TA's review queue
+
+- Staff of the lab's class only; others `404`.
+- `items`: every constraint verdict routed to review — every `violation`, every `unsure`, and a
+  random 10 % of `pass` — with `{ id, submissionId, student, constraint, constraintText, kind,
+  verdict, evidence: [{ line, text }], reason, deduction, decision, code }`. `deduction` is the
+  one the TA set on the constraint; the model never sets one.
+
+## 6. `POST /api/verdicts/{id}/review`
+
+- Body `{ "decision": "confirm" | "overturn" }`, else `400`. Staff of the lab's class only;
+  others `404`. `200` with `{ id, decision }`.
+
+## 7. Publishing (amends [`publish.md`](publish.md) §4.3)
+
+`POST /api/labs/{labId}/publish` also refuses with `409 reviews-pending` while any submission of
+the lab is still `queued` or `judging`, or any routed constraint verdict has no decision. No
+verdict reaches a student's mark before the TA has reviewed it and pressed Publish.
