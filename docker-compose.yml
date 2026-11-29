@@ -1,0 +1,53 @@
+# Public deployment of LeeTKOB on one Linux VM with Docker (deploy/README.md).
+#   web     the HTTP server; holds no model key
+#   worker  takes jobs off the queue, judges in the sandbox, calls the model
+#   caddy   HTTPS in front of web (automatic certificate for $DOMAIN)
+# The sandbox image is built separately: docker build -f Dockerfile.sandbox -t leetkob-sandbox .
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    environment:
+      SEED: accounts
+      TOKEN_ADMIN: ${TOKEN_ADMIN:?set TOKEN_ADMIN in .env}
+      TOKEN_TA_A: ${TOKEN_TA_A:-}
+      TOKEN_TA_B: ${TOKEN_TA_B:-}
+      TOKEN_STU1: ${TOKEN_STU1:-}
+      TOKEN_STU2: ${TOKEN_STU2:-}
+      TOKEN_STU3: ${TOKEN_STU3:-}
+    volumes:
+      - data:/data
+
+  worker:
+    build: .
+    command: ['node', 'src/worker.js']
+    restart: unless-stopped
+    depends_on: [web]
+    environment:
+      SEED: accounts
+      SANDBOX_IMAGE: leetkob-sandbox
+      LLM_PROVIDER: gemini
+      LLM_MODEL: ${LLM_MODEL:-gemini-2.5-flash}
+      LLM_API_KEY: ${LLM_API_KEY:?set LLM_API_KEY in .env}
+      LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-20000}
+      LLM_MAX_USD_PER_LAB: ${LLM_MAX_USD_PER_LAB:-1}
+      MODEL_OFF: ${MODEL_OFF:-}
+    volumes:
+      - data:/data
+      # The worker (not the sandbox) talks to the host engine to start sandbox containers.
+      # The sandbox command never receives this socket: src/sandbox.js buildDockerRunArgs.
+      - /var/run/docker.sock:/var/run/docker.sock
+
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    depends_on: [web]
+    ports: ['80:80', '443:443']
+    command:
+      ['caddy', 'reverse-proxy', '--from', '${DOMAIN:?set DOMAIN in .env}', '--to', 'web:3007']
+    volumes:
+      - caddy:/data
+
+volumes:
+  data:
+  caddy:
