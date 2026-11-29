@@ -2,9 +2,551 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>LeeTKOB</title>
+    <style>
+      :root {
+        --fg: #1b1f24;
+        --muted: #5b6470;
+        --line: #d6dbe1;
+        --bg: #fff;
+        --soft: #f4f6f8;
+        --bad: #b42318;
+        --warn: #9a6700;
+        --ok: #1a7f37;
+        --accent: #0b5cad;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font:
+          15px/1.5 system-ui,
+          sans-serif;
+        color: var(--fg);
+        background: var(--bg);
+        max-width: 64rem;
+        margin: 0 auto;
+        padding: 1rem;
+      }
+      header {
+        display: flex;
+        gap: 1rem;
+        align-items: center;
+        flex-wrap: wrap;
+        border-bottom: 1px solid var(--line);
+        padding-bottom: 0.75rem;
+      }
+      header h1 {
+        font-size: 1.25rem;
+        margin: 0 auto 0 0;
+      }
+      section {
+        margin-top: 1.25rem;
+      }
+      input,
+      textarea,
+      select,
+      button {
+        font: inherit;
+      }
+      input[type='text'],
+      input[type='number'],
+      textarea {
+        width: 100%;
+        padding: 0.4rem;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+      }
+      textarea {
+        font-family: ui-monospace, monospace;
+        font-size: 13px;
+      }
+      button {
+        min-height: 36px;
+        padding: 0 0.9rem;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--soft);
+        cursor: pointer;
+      }
+      button.primary {
+        background: var(--accent);
+        color: #fff;
+        border-color: var(--accent);
+      }
+      label {
+        display: block;
+        margin: 0.6rem 0 0.2rem;
+        font-weight: 600;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      .row {
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        text-align: left;
+        border-bottom: 1px solid var(--line);
+        padding: 0.4rem;
+        vertical-align: top;
+      }
+      .tag {
+        display: inline-block;
+        padding: 0 0.45rem;
+        border-radius: 999px;
+        font-size: 12px;
+        border: 1px solid currentColor;
+      }
+      .violation {
+        color: var(--bad);
+      }
+      .unsure {
+        color: var(--warn);
+      }
+      .pass,
+      .accepted {
+        color: var(--ok);
+      }
+      .card {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 0.75rem;
+        margin: 0.75rem 0;
+      }
+      pre.code {
+        background: var(--soft);
+        padding: 0.5rem;
+        overflow-x: auto;
+        font-size: 12.5px;
+        max-height: 22rem;
+        margin: 0.5rem 0;
+      }
+      pre.code span {
+        display: block;
+        white-space: pre;
+      }
+      pre.code span.hit {
+        background: #ffe3e0;
+      }
+      a {
+        color: var(--accent);
+      }
+      #status {
+        min-height: 1.5em;
+      }
+    </style>
   </head>
   <body>
-    <p>Loading…</p>
+    <header>
+      <h1>LeeTKOB</h1>
+      <form id="login" class="row">
+        <input
+          id="token"
+          type="text"
+          placeholder="access token"
+          autocomplete="off"
+          style="width: 14rem"
+        />
+        <button class="primary">Sign in</button>
+      </form>
+      <span id="who" class="muted"></span>
+    </header>
+    <p role="status" id="status"></p>
+    <main id="main"></main>
+
+    <script type="module">
+      const $ = (s) => document.querySelector(s);
+      const main = $('#main');
+      const status = (t) => ($('#status').textContent = t);
+      let token = sessionStorage.getItem('leetkob-token') || '';
+      let me = null;
+      let pollTimer = null;
+
+      const el = (tag, attrs = {}, ...kids) => {
+        const n = document.createElement(tag);
+        for (const [k, v] of Object.entries(attrs)) {
+          if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+          else if (v !== undefined && v !== null && v !== false) n.setAttribute(k, v);
+        }
+        n.append(...kids.flat().filter((k) => k !== null && k !== undefined));
+        return n;
+      };
+
+      async function api(method, path, body) {
+        const res = await fetch(path, {
+          method,
+          headers: {
+            authorization: `Bearer ${token}`,
+            ...(body ? { 'content-type': 'application/json' } : {}),
+          },
+          body: body ? JSON.stringify(body) : undefined,
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok)
+          throw Object.assign(new Error(json.detail || json.title || res.status), { res, json });
+        return json;
+      }
+
+      function tag(v) {
+        return el('span', { class: `tag ${v}` }, v);
+      }
+
+      $('#login').addEventListener('submit', (e) => {
+        e.preventDefault();
+        token = $('#token').value.trim();
+        sessionStorage.setItem('leetkob-token', token);
+        route();
+      });
+
+      window.addEventListener('hashchange', route);
+
+      async function route() {
+        clearTimeout(pollTimer);
+        main.replaceChildren();
+        if (!token) return status('Sign in with the access token from PA3.md.');
+        try {
+          const list = await api('GET', '/api/labs');
+          me = list.me;
+          $('#who').textContent = `${me.name} (${me.role})`;
+          $('#token').value = token;
+          const [, kind, id, sub] = location.hash.split('/');
+          if (kind === 'lab' && id && sub === 'review') return reviewPage(Number(id));
+          if (kind === 'lab' && id) return labPage(Number(id));
+          if (kind === 'new') return newLabPage();
+          return homePage(list.items);
+        } catch (e) {
+          status(e.res?.status === 401 ? 'That token is not valid.' : String(e.message));
+        }
+      }
+
+      function homePage(items) {
+        status('');
+        const canCreate = me.role !== 'student';
+        main.append(
+          el(
+            'section',
+            {},
+            el(
+              'div',
+              { class: 'row' },
+              el('h2', { style: 'margin:0 auto 0 0' }, 'Labs'),
+              canCreate ? el('a', { href: '#/new' }, '+ New lab') : null,
+            ),
+            items.length === 0
+              ? el('p', { class: 'muted' }, 'No labs yet.')
+              : el(
+                  'table',
+                  {},
+                  el('tr', {}, el('th', {}, 'Lab'), el('th', {}, 'Class'), el('th', {}, 'Marks')),
+                  items.map((l) =>
+                    el(
+                      'tr',
+                      {},
+                      el(
+                        'td',
+                        {},
+                        el('a', { href: `#/lab/${l.id}` }, `#${l.id} ${l.title}`),
+                        l.staff
+                          ? [' · ', el('a', { href: `#/lab/${l.id}/review` }, 'review queue')]
+                          : null,
+                      ),
+                      el('td', {}, `class ${l.classId}`),
+                      el('td', {}, l.publishedAt ? `published ${l.publishedAt}` : 'not published'),
+                    ),
+                  ),
+                ),
+          ),
+        );
+      }
+
+      function newLabPage() {
+        status('');
+        const testsField = el('input', { type: 'file', multiple: true, accept: '.in,.out,.txt' });
+        const form = el(
+          'form',
+          { class: 'card' },
+          el('h2', {}, 'New lab'),
+          el('label', { for: 'f-class' }, 'Class id'),
+          el('input', { id: 'f-class', type: 'number', min: '1', value: '1', required: true }),
+          el('label', { for: 'f-title' }, 'Title'),
+          el('input', { id: 'f-title', type: 'text', required: true }),
+          el('label', { for: 'f-statement' }, 'Statement (statement.md)'),
+          el('textarea', { id: 'f-statement', rows: '8' }),
+          el(
+            'label',
+            { for: 'f-constraints' },
+            'Constraints (constraints.json: [{"text": …, "deduction": …}])',
+          ),
+          el('textarea', { id: 'f-constraints', rows: '8', required: true }),
+          el('label', {}, 'Tests: choose the 01.in, 01.out, 02.in, 02.out … files'),
+          testsField,
+          el('p', {}, el('button', { class: 'primary' }, 'Create lab')),
+        );
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          try {
+            const files = [...testsField.files];
+            const byStem = new Map();
+            for (const f of files) {
+              const m = /^(.*)\.(in|out)$/.exec(f.name);
+              if (!m) continue;
+              const t = byStem.get(m[1]) || {};
+              t[m[2]] = await f.text();
+              byStem.set(m[1], t);
+            }
+            const tests = [...byStem.entries()]
+              .sort(([a], [b]) => a.localeCompare(b))
+              .filter(([, t]) => t.in !== undefined && t.out !== undefined)
+              .map(([, t]) => ({ input: t.in, output: t.out }));
+            const constraints = JSON.parse($('#f-constraints').value).map((c) => ({
+              text: c.text,
+              deduction: Number(c.deduction),
+            }));
+            const lab = await api('POST', '/api/labs', {
+              classId: Number($('#f-class').value),
+              title: $('#f-title').value,
+              statement: $('#f-statement').value,
+              tests,
+              constraints,
+            });
+            status(
+              `Created lab ${lab.id} with ${lab.testCount} tests and ${lab.constraints.length} constraints.`,
+            );
+            location.hash = `#/lab/${lab.id}`;
+          } catch (err) {
+            status(
+              err instanceof SyntaxError ? 'Constraints must be valid JSON.' : String(err.message),
+            );
+          }
+        });
+        main.append(form);
+      }
+
+      async function labPage(id) {
+        const lab = await api('GET', `/api/labs/${id}`);
+        status('');
+        main.append(
+          el('p', {}, el('a', { href: '#/' }, '← Labs')),
+          el('h2', {}, `#${lab.id} ${lab.title}`),
+          el(
+            'p',
+            { class: 'muted' },
+            `class ${lab.classId} · `,
+            lab.publishedAt ? `marks published ${lab.publishedAt}` : 'marks not published',
+            lab.staff ? [' · ', el('a', { href: `#/lab/${id}/review` }, 'review queue')] : null,
+          ),
+          el('pre', { class: 'code' }, lab.statement),
+          el('h3', {}, 'Constraints'),
+          el(
+            'ul',
+            {},
+            lab.constraints.map((c) =>
+              el('li', {}, el('b', {}, c.code), ` (${c.kind}, −${c.deduction}) `, c.text),
+            ),
+          ),
+          lab.staff ? el('p', { class: 'muted' }, `${lab.tests.length} tests`) : null,
+        );
+        if (me.role === 'student') {
+          const code = el('textarea', { id: 'f-code', rows: '14', required: true });
+          const form = el(
+            'form',
+            { class: 'card' },
+            el('label', { for: 'f-code' }, 'Your C++17 solution'),
+            code,
+            el(
+              'p',
+              { class: 'muted' },
+              'Once your code is Accepted, it is checked against the constraints above: hard rules first, then an AI model, with your name and comments removed. A TA reviews every flagged verdict before any mark is published.',
+            ),
+            el('button', { class: 'primary' }, 'Submit'),
+          );
+          form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            try {
+              const s = await api('POST', `/api/labs/${id}/submissions`, { code: code.value });
+              status(`Submission ${s.id} is ${s.status}.`);
+              route();
+            } catch (err) {
+              status(String(err.message));
+            }
+          });
+          main.append(form);
+        }
+        main.append(el('h3', {}, lab.staff ? 'Submissions' : 'My submissions'));
+        const tbody = el('tbody');
+        main.append(
+          el(
+            'table',
+            {},
+            el(
+              'tr',
+              {},
+              el('th', {}, '#'),
+              lab.staff ? el('th', {}, 'Student') : null,
+              el('th', {}, 'Status'),
+              el('th', {}, 'Judge'),
+            ),
+            tbody,
+          ),
+        );
+        for (const s of lab.submissions) {
+          const detail = el('td');
+          tbody.append(
+            el(
+              'tr',
+              {},
+              el(
+                'td',
+                {},
+                el(
+                  'a',
+                  {
+                    href: '#',
+                    onclick: async (e) => {
+                      e.preventDefault();
+                      const d = await api('GET', `/api/submissions/${s.id}`);
+                      detail.replaceChildren(
+                        d.compileOutput ? el('pre', { class: 'code' }, d.compileOutput) : '',
+                        d.verdicts
+                          ? el(
+                              'ul',
+                              {},
+                              d.verdicts.map((v) =>
+                                el(
+                                  'li',
+                                  {},
+                                  `${v.constraint}: `,
+                                  tag(v.verdict),
+                                  v.decision ? ` TA: ${v.decision}` : '',
+                                  ` (−${v.deduction})`,
+                                ),
+                              ),
+                            )
+                          : '',
+                      );
+                    },
+                  },
+                  String(s.id),
+                ),
+              ),
+              lab.staff ? el('td', {}, s.student) : null,
+              el('td', {}, tag(s.status)),
+              el('td', {}, s.judge_output || '', detail),
+            ),
+          );
+        }
+        if (lab.submissions.some((s) => s.status === 'queued' || s.status === 'judging')) {
+          pollTimer = setTimeout(route, 2000);
+        }
+      }
+
+      async function reviewPage(id) {
+        const q = await api('GET', `/api/labs/${id}/review`);
+        status(
+          q.publishedAt ? `Published at ${q.publishedAt}` : `${q.pending} item(s) still pending`,
+        );
+        const publish = el(
+          'button',
+          {
+            class: 'primary',
+            onclick: async () => {
+              try {
+                const r = await api('POST', `/api/labs/${id}/publish`);
+                status(`Published at ${r.publishedAt}`);
+              } catch (err) {
+                status(String(err.message));
+              }
+            },
+          },
+          'Publish grades',
+        );
+        main.append(
+          el('p', {}, el('a', { href: `#/lab/${id}` }, '← Lab')),
+          el(
+            'div',
+            { class: 'row' },
+            el('h2', { style: 'margin:0 auto 0 0' }, `Review queue — lab ${id}`),
+            publish,
+          ),
+          el(
+            'p',
+            { class: 'muted' },
+            'Every violation, every unsure and a random 10% of passes. Nothing reaches a student before you review it and press Publish.',
+          ),
+        );
+        if (q.items.length === 0) main.append(el('p', { class: 'muted' }, 'The queue is empty.'));
+        for (const it of q.items) {
+          const lines = new Set(it.evidence.map((e) => e.line));
+          const decide = (decision) => async () => {
+            await api('POST', `/api/verdicts/${it.id}/review`, { decision });
+            route();
+          };
+          main.append(
+            el(
+              'div',
+              { class: 'card' },
+              el(
+                'div',
+                { class: 'row' },
+                el('b', {}, `Submission ${it.submissionId} · ${it.student} · ${it.constraint}`),
+                tag(it.verdict),
+                el('span', { class: 'muted' }, `${it.kind} · deduction −${it.deduction}`),
+                el(
+                  'span',
+                  { style: 'margin-left:auto' },
+                  it.decision
+                    ? el('b', {}, `TA: ${it.decision}`)
+                    : [
+                        el('button', { onclick: decide('confirm') }, 'Confirm'),
+                        ' ',
+                        el('button', { onclick: decide('overturn') }, 'Overturn'),
+                      ],
+                ),
+              ),
+              el('p', { class: 'muted' }, it.constraintText),
+              it.evidence.length
+                ? el(
+                    'ul',
+                    {},
+                    it.evidence.map((e) =>
+                      el('li', {}, `line ${e.line}: `, el('code', {}, e.text)),
+                    ),
+                  )
+                : el('p', { class: 'muted' }, `No evidence lines (${it.reason || 'no reason'}).`),
+              el(
+                'details',
+                {},
+                el('summary', {}, 'Code'),
+                el(
+                  'pre',
+                  { class: 'code' },
+                  it.code
+                    .split('\n')
+                    .map((l, i) =>
+                      el(
+                        'span',
+                        { class: lines.has(i + 1) ? 'hit' : null },
+                        `${String(i + 1).padStart(3)}  ${l}`,
+                      ),
+                    ),
+                ),
+              ),
+            ),
+          );
+        }
+      }
+
+      route();
+    </script>
   </body>
 </html>
