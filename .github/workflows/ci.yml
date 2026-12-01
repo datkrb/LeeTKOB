@@ -48,6 +48,30 @@ jobs:
       - run: docker build -f Dockerfile.sandbox -t leetkob-sandbox .
       - run: npm run test:sandbox
 
+  # Real-model eval gate: generates fresh predictions inside the job on both the published dev set
+  # and custom-eval, then enforces eval.mjs exit code 0 (0 wrongful, >=90% recall, <=20% unsure).
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: package.json
+      - name: Run checker with real model and score with eval.mjs
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_MODEL: ${{ secrets.LLM_MODEL || 'gemini-3.5-flash-lite' }}
+        run: |
+          if [ -z "$LLM_API_KEY" ]; then
+            echo "ERROR: LLM_API_KEY secret is not available (fork PRs do not receive repository secrets). A maintainer must review and run this change on an internal branch." >&2
+            exit 1
+          fi
+          node src/checker-cli.js --data leetkob-eval --out /tmp/dev-preds.jsonl --call-log /tmp/dev-call-log.jsonl --delay-ms 4500
+          node leetkob-eval/eval.mjs --data leetkob-eval --predictions /tmp/dev-preds.jsonl
+          node src/checker-cli.js --data custom-eval --out /tmp/custom-preds.jsonl --call-log /tmp/custom-call-log.jsonl --delay-ms 4500
+          node leetkob-eval/eval.mjs --data custom-eval --predictions /tmp/custom-preds.jsonl
+
   # No secret anywhere in the git history, not only in the current tree.
   secrets:
     runs-on: ubuntu-latest
