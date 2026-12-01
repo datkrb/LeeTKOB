@@ -3,8 +3,28 @@ import { readFileSync } from 'node:fs';
 import { send, problem, readJson } from './http.js';
 import { needsReview } from './grades.js';
 import { isHardRule } from './hard-rules.js';
+import { getLabLlmSpendUsd } from './llm-log.js';
 import { enqueueSubmission } from './queue.js';
 import { ensureLabPassSample } from './sampling.js';
+
+const REASON_DETAILS = {
+  budget_exceeded: 'Lab cost cap reached — model skipped; manual TA review required.',
+  timeout: 'Model call timed out — manual TA review required.',
+  schema_error: 'Model output failed schema validation — manual TA review required.',
+  invalid_evidence: 'Model cited evidence that did not match the code — manual TA review required.',
+  missing_evidence:
+    'Model reported a violation without evidence lines — manual TA review required.',
+  model_error: 'Model call failed — manual TA review required.',
+  model_off: 'Model disabled (MODEL_OFF=1) — manual TA review required.',
+  'hard-rule': 'Decided deterministically by syntax-aware hard rules.',
+  model: 'Evaluated by the semantic model.',
+};
+
+/** @param {unknown} reason */
+function describeReason(reason) {
+  const key = String(reason ?? '');
+  return REASON_DETAILS[key] ?? (key || 'Manual TA review required.');
+}
 
 // A slice of LeeTKOB: the TA's review queue and publishing a lab's grades.
 //
@@ -379,6 +399,7 @@ export function createApp(db, options = {}) {
         verdict: r.verdict,
         evidence: JSON.parse(String(r.evidence_json)),
         reason: r.reason,
+        reasonDetail: describeReason(r.reason),
         deduction: r.deduction,
         decision: r.decision,
         code: r.code,
@@ -387,6 +408,8 @@ export function createApp(db, options = {}) {
         lab: lab.id,
         publishedAt: lab.published_at,
         pending: q.pending.get(lab.id).n,
+        labSpendUsd: getLabLlmSpendUsd(db, Number(lab.id)),
+        costCapReached: items.some((it) => it.reason === 'budget_exceeded'),
         items,
       });
     }
