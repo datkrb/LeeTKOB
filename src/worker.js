@@ -40,7 +40,8 @@ function summarizeVerdict(verdicts) {
  * }} deps
  */
 export async function processJob(db, job, deps) {
-  const samplePassRate = deps.samplePassRate ?? 0.1;
+  // Default 0 so the server draws the uniform 10% rounded-up sample across all lab passes.
+  const samplePassRate = deps.samplePassRate ?? 0;
   const randomFn = deps.random ?? Math.random;
 
   try {

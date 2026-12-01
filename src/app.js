@@ -5,6 +5,7 @@ import { needsReview } from './grades.js';
 import { isHardRule } from './hard-rules.js';
 import { getLabLlmSpendUsd } from './llm-log.js';
 import { enqueueSubmission } from './queue.js';
+import { ensureLabPassSample } from './sampling.js';
 
 const REASON_DETAILS = {
   budget_exceeded: 'Lab cost cap reached — model skipped; manual TA review required.',
@@ -85,7 +86,13 @@ function validateLab(b) {
   };
 }
 
-export function createApp(db) {
+/**
+ * @param {any} db
+ * @param {{ sampleRng?: () => number, samplePassRate?: number }} [options]
+ */
+export function createApp(db, options = {}) {
+  const sampleRng = options.sampleRng ?? Math.random;
+  const samplePassRate = options.samplePassRate ?? 0.1;
   const q = {
     userByToken: db.prepare('SELECT id, name, role FROM users WHERE token = ?'),
     lab: db.prepare('SELECT id, class_id, published_at FROM labs WHERE id = ?'),
@@ -241,6 +248,8 @@ export function createApp(db) {
         return problem(res, 404, 'not-found', 'No such lab');
       }
       if (lab.published_at === null) {
+        // Draw the 10% rounded-up random pass sample before checking pending reviews.
+        ensureLabPassSample(db, Number(lab.id), { rate: samplePassRate, rng: sampleRng });
         // The UPDATE is conditional, so a double click publishes once.
         const { changes } = q.publish.run(lab.id);
         if (changes === 0 && q.lab.get(lab.id).published_at === null) {
@@ -379,6 +388,7 @@ export function createApp(db) {
       if (!lab || !isStaff(me, Number(lab.class_id))) {
         return problem(res, 404, 'not-found', 'No such lab');
       }
+      ensureLabPassSample(db, Number(lab.id), { rate: samplePassRate, rng: sampleRng });
       const items = q.reviewItems.all(lab.id).map((r) => ({
         id: r.id,
         submissionId: r.submission_id,
