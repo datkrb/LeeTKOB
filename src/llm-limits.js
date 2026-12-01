@@ -173,8 +173,9 @@ export function validateModelOutput({
       if (ev.line > originalLines.length) return false;
       const cited = ev.text.trim();
       if (!cited) return false;
-      const orig = (originalLines[ev.line - 1] ?? '').trim();
       const stripped = (strippedLines[ev.line - 1] ?? '').trim();
+      if (!stripped) return false;
+      const orig = (originalLines[ev.line - 1] ?? '').trim();
       return cited === stripped || cited === orig;
     });
 
