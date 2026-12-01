@@ -9,12 +9,16 @@
         --fg: #1b1f24;
         --muted: #5b6470;
         --line: #d6dbe1;
-        --bg: #fff;
-        --soft: #f4f6f8;
+        --bg: #ffffff;
+        --soft: #f6f8fa;
         --bad: #b42318;
+        --bad-bg: #fef2f2;
         --warn: #9a6700;
+        --warn-bg: #fff8e6;
         --ok: #1a7f37;
+        --ok-bg: #ecfdf3;
         --accent: #0b5cad;
+        --accent-bg: #eff6ff;
       }
       * {
         box-sizing: border-box;
@@ -22,12 +26,13 @@
       body {
         font:
           15px/1.5 system-ui,
+          -apple-system,
           sans-serif;
         color: var(--fg);
         background: var(--bg);
         max-width: 64rem;
         margin: 0 auto;
-        padding: 1rem;
+        padding: 1rem 1.25rem 2.5rem;
       }
       header {
         display: flex;
@@ -54,12 +59,13 @@
       input[type='number'],
       textarea {
         width: 100%;
-        padding: 0.4rem;
+        padding: 0.45rem 0.6rem;
         border: 1px solid var(--line);
         border-radius: 6px;
+        background: #fff;
       }
       textarea {
-        font-family: ui-monospace, monospace;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         font-size: 13px;
       }
       button {
@@ -69,11 +75,22 @@
         border-radius: 6px;
         background: var(--soft);
         cursor: pointer;
+        transition: background 0.12s ease;
+      }
+      button:hover:not(:disabled) {
+        background: #eaeef2;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
       }
       button.primary {
         background: var(--accent);
         color: #fff;
         border-color: var(--accent);
+      }
+      button.primary:hover:not(:disabled) {
+        background: #094a8c;
       }
       label {
         display: block;
@@ -97,35 +114,64 @@
       td {
         text-align: left;
         border-bottom: 1px solid var(--line);
-        padding: 0.4rem;
+        padding: 0.5rem 0.45rem;
         vertical-align: top;
+      }
+      th {
+        font-weight: 600;
+        color: var(--muted);
+        font-size: 13px;
       }
       .tag {
         display: inline-block;
-        padding: 0 0.45rem;
+        padding: 0.05rem 0.5rem;
         border-radius: 999px;
         font-size: 12px;
+        font-weight: 600;
         border: 1px solid currentColor;
       }
-      .violation {
+      .violation,
+      .failed,
+      .error {
         color: var(--bad);
+        background: var(--bad-bg);
       }
-      .unsure {
+      .unsure,
+      .judging {
         color: var(--warn);
+        background: var(--warn-bg);
+      }
+      .queued {
+        color: var(--accent);
+        background: var(--accent-bg);
       }
       .pass,
       .accepted {
         color: var(--ok);
+        background: var(--ok-bg);
       }
       .card {
         border: 1px solid var(--line);
         border-radius: 8px;
-        padding: 0.75rem;
+        padding: 0.9rem 1rem;
         margin: 0.75rem 0;
+        background: #fff;
+      }
+      .banner {
+        border-radius: 8px;
+        padding: 0.7rem 0.9rem;
+        margin: 0.75rem 0;
+        font-size: 14px;
+      }
+      .banner.warn {
+        background: var(--warn-bg);
+        border: 1px solid #f0c36d;
+        color: #6b4500;
       }
       pre.code {
         background: var(--soft);
-        padding: 0.5rem;
+        padding: 0.6rem;
+        border-radius: 6px;
         overflow-x: auto;
         font-size: 12.5px;
         max-height: 22rem;
@@ -140,22 +186,31 @@
       }
       a {
         color: var(--accent);
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
       }
       #status {
         min-height: 1.5em;
+        margin: 0.6rem 0 0;
+        font-size: 14px;
+      }
+      #status.is-error {
+        color: var(--bad);
       }
     </style>
   </head>
   <body>
     <header>
-      <h1>LeeTKOB</h1>
+      <h1><a href="#/" style="color: inherit">LeeTKOB</a></h1>
       <form id="login" class="row">
         <input
           id="token"
           type="text"
           placeholder="access token"
           autocomplete="off"
-          style="width: 14rem"
+          style="width: 15rem"
         />
         <button class="primary">Sign in</button>
       </form>
@@ -167,13 +222,19 @@
     <script type="module">
       const $ = (s) => document.querySelector(s);
       const main = $('#main');
-      const status = (t) => ($('#status').textContent = t);
+      const statusEl = $('#status');
+      const status = (t, isError = false) => {
+        statusEl.textContent = t;
+        statusEl.className = isError ? 'is-error' : '';
+      };
+
       let token = sessionStorage.getItem('leetkob-token') || '';
       let me = null;
       let pollTimer = null;
+      let routeSeq = 0;
 
-      const el = (tag, attrs = {}, ...kids) => {
-        const n = document.createElement(tag);
+      const el = (tagName, attrs = {}, ...kids) => {
+        const n = document.createElement(tagName);
         for (const [k, v] of Object.entries(attrs)) {
           if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
           else if (v !== undefined && v !== null && v !== false) n.setAttribute(k, v);
@@ -201,6 +262,13 @@
         return el('span', { class: `tag ${v}` }, v);
       }
 
+      function clearPoll() {
+        if (pollTimer !== null) {
+          clearTimeout(pollTimer);
+          pollTimer = null;
+        }
+      }
+
       $('#login').addEventListener('submit', (e) => {
         e.preventDefault();
         token = $('#token').value.trim();
@@ -211,21 +279,24 @@
       window.addEventListener('hashchange', route);
 
       async function route() {
-        clearTimeout(pollTimer);
+        const seq = ++routeSeq;
+        clearPoll();
         main.replaceChildren();
-        if (!token) return status('Sign in with the access token from PA3.md.');
+        if (!token) return status('Sign in with an access token.');
         try {
           const list = await api('GET', '/api/labs');
+          if (seq !== routeSeq) return;
           me = list.me;
           $('#who').textContent = `${me.name} (${me.role})`;
           $('#token').value = token;
           const [, kind, id, sub] = location.hash.split('/');
-          if (kind === 'lab' && id && sub === 'review') return reviewPage(Number(id));
-          if (kind === 'lab' && id) return labPage(Number(id));
+          if (kind === 'lab' && id && sub === 'review') return reviewPage(Number(id), seq);
+          if (kind === 'lab' && id) return labPage(Number(id), seq);
           if (kind === 'new') return newLabPage();
           return homePage(list.items);
         } catch (e) {
-          status(e.res?.status === 401 ? 'That token is not valid.' : String(e.message));
+          if (seq !== routeSeq) return;
+          status(e.res?.status === 401 ? 'That token is not valid.' : String(e.message), true);
         }
       }
 
@@ -247,21 +318,33 @@
               : el(
                   'table',
                   {},
-                  el('tr', {}, el('th', {}, 'Lab'), el('th', {}, 'Class'), el('th', {}, 'Marks')),
-                  items.map((l) =>
-                    el(
-                      'tr',
-                      {},
+                  el(
+                    'thead',
+                    {},
+                    el('tr', {}, el('th', {}, 'Lab'), el('th', {}, 'Class'), el('th', {}, 'Marks')),
+                  ),
+                  el(
+                    'tbody',
+                    {},
+                    items.map((l) =>
                       el(
-                        'td',
+                        'tr',
                         {},
-                        el('a', { href: `#/lab/${l.id}` }, `#${l.id} ${l.title}`),
-                        l.staff
-                          ? [' · ', el('a', { href: `#/lab/${l.id}/review` }, 'review queue')]
-                          : null,
+                        el(
+                          'td',
+                          {},
+                          el('a', { href: `#/lab/${l.id}` }, `#${l.id} ${l.title}`),
+                          l.staff
+                            ? [' · ', el('a', { href: `#/lab/${l.id}/review` }, 'review queue')]
+                            : null,
+                        ),
+                        el('td', {}, `class ${l.classId}`),
+                        el(
+                          'td',
+                          {},
+                          l.publishedAt ? `published ${l.publishedAt}` : 'not published',
+                        ),
                       ),
-                      el('td', {}, `class ${l.classId}`),
-                      el('td', {}, l.publishedAt ? `published ${l.publishedAt}` : 'not published'),
                     ),
                   ),
                 ),
@@ -272,6 +355,7 @@
       function newLabPage() {
         status('');
         const testsField = el('input', { type: 'file', multiple: true, accept: '.in,.out,.txt' });
+        const submitBtn = el('button', { class: 'primary', type: 'submit' }, 'Create lab');
         const form = el(
           'form',
           { class: 'card' },
@@ -290,10 +374,11 @@
           el('textarea', { id: 'f-constraints', rows: '8', required: true }),
           el('label', {}, 'Tests: choose the 01.in, 01.out, 02.in, 02.out … files'),
           testsField,
-          el('p', {}, el('button', { class: 'primary' }, 'Create lab')),
+          el('p', {}, submitBtn),
         );
         form.addEventListener('submit', async (e) => {
           e.preventDefault();
+          submitBtn.disabled = true;
           try {
             const files = [...testsField.files];
             const byStem = new Map();
@@ -326,15 +411,119 @@
           } catch (err) {
             status(
               err instanceof SyntaxError ? 'Constraints must be valid JSON.' : String(err.message),
+              true,
             );
+          } finally {
+            submitBtn.disabled = false;
           }
         });
         main.append(form);
       }
 
-      async function labPage(id) {
+      async function labPage(id, seq) {
         const lab = await api('GET', `/api/labs/${id}`);
+        if (seq !== routeSeq) return;
         status('');
+
+        const tbody = el('tbody');
+        const pollHint = el('span', { class: 'muted', style: 'font-size:13px' }, '');
+        const expandedDetails = new Map();
+
+        function renderSubmissionDetail(subId, d) {
+          const box = el('div', { style: 'margin-top:0.35rem' });
+          if (d.compileOutput) box.append(el('pre', { class: 'code' }, d.compileOutput));
+          if (d.verdicts) {
+            box.append(
+              el(
+                'ul',
+                { style: 'margin:0.25rem 0;padding-left:1.2rem' },
+                d.verdicts.map((v) =>
+                  el(
+                    'li',
+                    {},
+                    `${v.constraint}: `,
+                    tag(v.verdict),
+                    v.decision ? ` · TA: ${v.decision}` : '',
+                    ` (−${v.deduction})`,
+                  ),
+                ),
+              ),
+            );
+          }
+          expandedDetails.set(subId, box);
+          return box;
+        }
+
+        function renderSubmissions(submissions) {
+          tbody.replaceChildren();
+          if (submissions.length === 0) {
+            tbody.append(
+              el(
+                'tr',
+                {},
+                el('td', { colspan: lab.staff ? '4' : '3', class: 'muted' }, 'No submissions yet.'),
+              ),
+            );
+          }
+          for (const s of submissions) {
+            const detailSlot = el('div');
+            if (expandedDetails.has(s.id)) {
+              detailSlot.append(expandedDetails.get(s.id));
+            }
+            tbody.append(
+              el(
+                'tr',
+                {},
+                el(
+                  'td',
+                  {},
+                  el(
+                    'a',
+                    {
+                      href: '#',
+                      onclick: async (e) => {
+                        e.preventDefault();
+                        if (expandedDetails.has(s.id)) {
+                          expandedDetails.delete(s.id);
+                          detailSlot.replaceChildren();
+                          return;
+                        }
+                        const d = await api('GET', `/api/submissions/${s.id}`);
+                        detailSlot.replaceChildren(renderSubmissionDetail(s.id, d));
+                      },
+                    },
+                    `#${s.id}`,
+                  ),
+                ),
+                lab.staff ? el('td', {}, s.student) : null,
+                el('td', {}, tag(s.status)),
+                el('td', {}, s.judge_output || '', detailSlot),
+              ),
+            );
+          }
+
+          const hasPending = submissions.some(
+            (s) => s.status === 'queued' || s.status === 'judging',
+          );
+          pollHint.textContent = hasPending ? 'Updating submission status…' : '';
+          clearPoll();
+          if (hasPending && seq === routeSeq) {
+            pollTimer = setTimeout(refreshSubmissions, 2000);
+          }
+        }
+
+        async function refreshSubmissions() {
+          if (seq !== routeSeq) return;
+          try {
+            const latest = await api('GET', `/api/labs/${id}`);
+            if (seq !== routeSeq) return;
+            renderSubmissions(latest.submissions);
+          } catch {
+            // Keep current table intact and retry gently on transient errors
+            if (seq === routeSeq) pollTimer = setTimeout(refreshSubmissions, 3000);
+          }
+        }
+
         main.append(
           el('p', {}, el('a', { href: '#/' }, '← Labs')),
           el('h2', {}, `#${lab.id} ${lab.title}`),
@@ -356,8 +545,15 @@
           ),
           lab.staff ? el('p', { class: 'muted' }, `${lab.tests.length} tests`) : null,
         );
+
         if (me.role === 'student') {
-          const code = el('textarea', { id: 'f-code', rows: '14', required: true });
+          const code = el('textarea', {
+            id: 'f-code',
+            rows: '14',
+            required: true,
+            placeholder: '// Paste your C++17 solution here…',
+          });
+          const submitBtn = el('button', { class: 'primary', type: 'submit' }, 'Submit');
           const form = el(
             'form',
             { class: 'card' },
@@ -368,108 +564,87 @@
               { class: 'muted' },
               'Once your code is Accepted, it is checked against the constraints above: hard rules first, then an AI model, with your name and comments removed. A TA reviews every flagged verdict before any mark is published.',
             ),
-            el('button', { class: 'primary' }, 'Submit'),
+            submitBtn,
           );
           form.addEventListener('submit', async (e) => {
             e.preventDefault();
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Submitting…';
             try {
               const s = await api('POST', `/api/labs/${id}/submissions`, { code: code.value });
-              status(`Submission ${s.id} is ${s.status}.`);
-              route();
+              code.value = '';
+              status(`Submission #${s.id} queued — judging in background.`);
+              await refreshSubmissions();
             } catch (err) {
-              status(String(err.message));
+              status(String(err.message), true);
+            } finally {
+              submitBtn.disabled = false;
+              submitBtn.textContent = 'Submit';
             }
           });
           main.append(form);
         }
-        main.append(el('h3', {}, lab.staff ? 'Submissions' : 'My submissions'));
-        const tbody = el('tbody');
+
         main.append(
+          el(
+            'div',
+            { class: 'row', style: 'margin-top:1rem' },
+            el('h3', { style: 'margin:0 auto 0 0' }, lab.staff ? 'Submissions' : 'My submissions'),
+            pollHint,
+          ),
           el(
             'table',
             {},
             el(
-              'tr',
+              'thead',
               {},
-              el('th', {}, '#'),
-              lab.staff ? el('th', {}, 'Student') : null,
-              el('th', {}, 'Status'),
-              el('th', {}, 'Judge'),
+              el(
+                'tr',
+                {},
+                el('th', {}, '#'),
+                lab.staff ? el('th', {}, 'Student') : null,
+                el('th', {}, 'Status'),
+                el('th', {}, 'Judge'),
+              ),
             ),
             tbody,
           ),
         );
-        for (const s of lab.submissions) {
-          const detail = el('td');
-          tbody.append(
-            el(
-              'tr',
-              {},
-              el(
-                'td',
-                {},
-                el(
-                  'a',
-                  {
-                    href: '#',
-                    onclick: async (e) => {
-                      e.preventDefault();
-                      const d = await api('GET', `/api/submissions/${s.id}`);
-                      detail.replaceChildren(
-                        d.compileOutput ? el('pre', { class: 'code' }, d.compileOutput) : '',
-                        d.verdicts
-                          ? el(
-                              'ul',
-                              {},
-                              d.verdicts.map((v) =>
-                                el(
-                                  'li',
-                                  {},
-                                  `${v.constraint}: `,
-                                  tag(v.verdict),
-                                  v.decision ? ` TA: ${v.decision}` : '',
-                                  ` (−${v.deduction})`,
-                                ),
-                              ),
-                            )
-                          : '',
-                      );
-                    },
-                  },
-                  String(s.id),
-                ),
-              ),
-              lab.staff ? el('td', {}, s.student) : null,
-              el('td', {}, tag(s.status)),
-              el('td', {}, s.judge_output || '', detail),
-            ),
-          );
-        }
-        if (lab.submissions.some((s) => s.status === 'queued' || s.status === 'judging')) {
-          pollTimer = setTimeout(route, 2000);
-        }
+
+        renderSubmissions(lab.submissions);
       }
 
-      async function reviewPage(id) {
+      async function reviewPage(id, seq) {
         const q = await api('GET', `/api/labs/${id}/review`);
-        status(
-          q.publishedAt ? `Published at ${q.publishedAt}` : `${q.pending} item(s) still pending`,
-        );
+        if (seq !== routeSeq) return;
+        let pendingCount = q.pending;
+        const updateStatus = (publishedAt) =>
+          status(
+            publishedAt
+              ? `Published at ${publishedAt}`
+              : `${pendingCount} item(s) still pending review`,
+          );
+        updateStatus(q.publishedAt);
+
         const publish = el(
           'button',
           {
             class: 'primary',
             onclick: async () => {
+              publish.disabled = true;
               try {
                 const r = await api('POST', `/api/labs/${id}/publish`);
-                status(`Published at ${r.publishedAt}`);
+                updateStatus(r.publishedAt);
               } catch (err) {
-                status(String(err.message));
+                status(String(err.message), true);
+              } finally {
+                publish.disabled = false;
               }
             },
           },
           'Publish grades',
         );
+
         main.append(
           el('p', {}, el('a', { href: `#/lab/${id}` }, '← Lab')),
           el(
@@ -483,14 +658,42 @@
             { class: 'muted' },
             'Every violation, every unsure and a random 10% of passes. Nothing reaches a student before you review it and press Publish.',
           ),
+          q.costCapReached
+            ? el(
+                'div',
+                { class: 'banner warn' },
+                `Lab cost cap reached ($${Number(q.labSpendUsd || 0).toFixed(4)} spent) — remaining semantic constraints were marked unsure and require manual TA review.`,
+              )
+            : null,
         );
+
         if (q.items.length === 0) main.append(el('p', { class: 'muted' }, 'The queue is empty.'));
         for (const it of q.items) {
           const lines = new Set(it.evidence.map((e) => e.line));
+          const actionSlot = el('span', { style: 'margin-left:auto' });
+
           const decide = (decision) => async () => {
-            await api('POST', `/api/verdicts/${it.id}/review`, { decision });
-            route();
+            try {
+              await api('POST', `/api/verdicts/${it.id}/review`, { decision });
+              if (!it.decision) pendingCount = Math.max(0, pendingCount - 1);
+              it.decision = decision;
+              actionSlot.replaceChildren(el('b', {}, `TA: ${decision}`));
+              updateStatus(q.publishedAt);
+            } catch (err) {
+              status(String(err.message), true);
+            }
           };
+
+          if (it.decision) {
+            actionSlot.append(el('b', {}, `TA: ${it.decision}`));
+          } else {
+            actionSlot.append(
+              el('button', { onclick: decide('confirm') }, 'Confirm'),
+              ' ',
+              el('button', { onclick: decide('overturn') }, 'Overturn'),
+            );
+          }
+
           main.append(
             el(
               'div',
@@ -501,17 +704,7 @@
                 el('b', {}, `Submission ${it.submissionId} · ${it.student} · ${it.constraint}`),
                 tag(it.verdict),
                 el('span', { class: 'muted' }, `${it.kind} · deduction −${it.deduction}`),
-                el(
-                  'span',
-                  { style: 'margin-left:auto' },
-                  it.decision
-                    ? el('b', {}, `TA: ${it.decision}`)
-                    : [
-                        el('button', { onclick: decide('confirm') }, 'Confirm'),
-                        ' ',
-                        el('button', { onclick: decide('overturn') }, 'Overturn'),
-                      ],
-                ),
+                actionSlot,
               ),
               el('p', { class: 'muted' }, it.constraintText),
               it.evidence.length
@@ -522,7 +715,11 @@
                       el('li', {}, `line ${e.line}: `, el('code', {}, e.text)),
                     ),
                   )
-                : el('p', { class: 'muted' }, `No evidence lines (${it.reason || 'no reason'}).`),
+                : el(
+                    'p',
+                    { class: it.reason === 'budget_exceeded' ? 'banner warn' : 'muted' },
+                    it.reasonDetail || `No evidence lines (${it.reason || 'no reason'}).`,
+                  ),
               el(
                 'details',
                 {},
