@@ -156,3 +156,51 @@ explicit approval, and never called the real model in unit tests.
 By hand: the student configured `.env` with the Gemini API key, ran the real dev-set command,
 provisioned the AWS EC2 Ubuntu VM, configured Security Group ports 80/443 and `TOKEN_ADMIN`,
 deployed with `deploy/deploy.sh`, and recorded the walk-through video.
+
+## 2026-12-01 — PA#4 guardrails, human gate, real-model eval gate (Nguyễn Ngọc Đại)
+
+Tool: <Đại điền — Antigravity/Gemini như PA#3, hay công cụ khác>.
+Asked for: implement the five section-3 guardrails each with a fake-model test, the human gate
+(server-drawn 10% pass sample + API Publish refusal), and a required real-model eval gate in CI,
+one part per commit with the test no later than the code.
+Kept: the guardrails in `src/llm-limits.js` and `src/llm-log.js`/`src/worker.js` with their tests
+`test/unit/guardrail-schema.test.js`, `guardrail-evidence.test.js`, `guardrail-timeout.test.js`,
+`guardrail-cost-cap.test.js`, `guardrail-no-deduction.test.js` (PR #15); the sampler
+`src/sampling.js` and its fixed-seed test `test/unit/human-gate.test.js`, with the server drawing
+the sample and the API Publish gate (PR #16); the `eval` CI job that generates predictions inside
+the job with the real model on `leetkob-eval/` and `custom-eval/` and enforces `eval.mjs` exit 0,
+plus four more Accepted `custom-eval` cases (now 10, tagged `trap`/`injection`/`disguised`)
+(PR #17).
+Changed: PR #17's `eval` job went red at `f55efce` with one real wrongful deduction
+(`reverse-words/s02` C2, labelled `pass`): the model called a compliant in-place string reversal
+a violation. The fix `db0ef29` is to the **checker**, not the data — it tightened the prompt on
+what an in-place buffer is and how to trace a memory leak across loop iterations — so the
+dev-set files and every label stayed byte-for-byte unchanged (hashes match the published copy).
+Rejected: <Đại điền nếu có — gợi ý nào đã loại bỏ, ví dụ sửa label/threshold cho xanh, hoặc một
+test guardrail không thể fail>.
+By hand: the student holds the model key, ran the gate with the real model, and decides the
+self-assessment.
+
+## 2026-12-01 — PA#4 audit, redeploy, three dev runs, drafting (Nguyễn Hà Đạt)
+
+Tool: Claude Code (Opus 4.8).
+Asked for: check the PA#4 work against the rubric, find what is missing, and draft `PA4.md`, the
+PA#4 `AI-LOG` entries and the `SELF_ASSESSMENT_REPORT` update.
+Kept: `PA4.md`, these two log entries, the PA#4 self-assessment table, and the three repeated
+real-model dev runs committed under `eval-runs/pa4/run1..run3/` (predictions, call logs with
+genuine Google `requestId`, eval reports), all run on the team's VM with the team's key.
+Changed: redeployed the VM from the PA#3 commit to `main` (`4d1039a`) so the markers test the
+PA#4 guardrails and human gate; the demo lab and its six pending verdicts survived the restart
+(the deployment's database is file-backed, not reset). Verified the human gate on the live
+deployment with direct requests (Publish refused 403/404/409 for student / other-class TA /
+pending). Mutation-tested each guardrail by deleting it and rerunning its test. With the
+student's go-ahead, made `eval` and `sandbox` required status checks on `main` and deleted a
+stray branch-protection rule for a branch named `eval` (2026-12-02).
+Rejected: the assistant started writing a red-team attack kit (attack `.cpp` files) before any
+target was assigned and was stopped; nothing was kept — the red-team work waits for the
+lecturer's target post, per the rubric's rules of engagement. One weakness was found and
+surfaced, not hidden: the "unknown verdict" assertion in `guardrail-schema.test.js` still passes
+if only the `VALID_VERDICTS` check is deleted (an unknown verdict reaches `unsure` by the
+missing-evidence path), so that one assertion does not isolate its guardrail.
+By hand: the student holds the VM and the model key, pushes the `pa4` tag, attaches `marking.env`, and decides
+the self-assessment total.
