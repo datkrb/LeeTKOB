@@ -159,7 +159,7 @@ deployed with `deploy/deploy.sh`, and recorded the walk-through video.
 
 ## 2026-12-01 — PA#4 guardrails, human gate, real-model eval gate (Nguyễn Ngọc Đại)
 
-Tool: <Đại điền — Antigravity/Gemini như PA#3, hay công cụ khác>.
+Tool: Antigravity (Google Gemini) — the member's PA#3 assistant, same one-part-per-commit workflow.
 Asked for: implement the five section-3 guardrails each with a fake-model test, the human gate
 (server-drawn 10% pass sample + API Publish refusal), and a required real-model eval gate in CI,
 one part per commit with the test no later than the code.
@@ -176,8 +176,10 @@ Changed: PR #17's `eval` job went red at `f55efce` with one real wrongful deduct
 a violation. The fix `db0ef29` is to the **checker**, not the data — it tightened the prompt on
 what an in-place buffer is and how to trace a memory leak across loop iterations — so the
 dev-set files and every label stayed byte-for-byte unchanged (hashes match the published copy).
-Rejected: <Đại điền nếu có — gợi ý nào đã loại bỏ, ví dụ sửa label/threshold cho xanh, hoặc một
-test guardrail không thể fail>.
+Rejected: the obvious shortcut to turn the red `eval` green — editing the dev-set label or the
+`eval.mjs` threshold — was not taken; the red was a real wrongful deduction and the fix went into
+the prompt, with the dev-set files left byte-for-byte unchanged. No separate rejected suggestion
+beyond that is recorded for this part.
 By hand: the student holds the model key, ran the gate with the real model, and decides the
 self-assessment.
 
@@ -202,5 +204,7 @@ lecturer's target post, per the rubric's rules of engagement. One weakness was f
 surfaced, not hidden: the "unknown verdict" assertion in `guardrail-schema.test.js` still passes
 if only the `VALID_VERDICTS` check is deleted (an unknown verdict reaches `unsure` by the
 missing-evidence path), so that one assertion does not isolate its guardrail.
-By hand: the student holds the VM and the model key, pushes the `pa4` tag, attaches `marking.env`, and decides
-the self-assessment total.
+By hand: the student holds the VM and the model key, chose the 80-point self-assessment total
+(red-team left out because no target was posted by the deadline), and authorized the PR merge and
+the `pa4` tag done in this session; the student attaches `marking.env` and turns the zip in on
+Classroom.

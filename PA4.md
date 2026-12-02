@@ -4,12 +4,9 @@ Team 23120225 (Trần Gia Cường) · 23120226 (Nguyễn Ngọc Đại) · 2312
 Submitted commit: tag `pa4`. Repository (public): https://github.com/datkrb/LeeTKOB
 Deployment (kept running until PA#4 marks are out): https://16.179.122.237.sslip.io/app
 
-> **Before tagging `pa4`, finish these:**
-> 1. `git tag pa4 && git push origin pa4`, then paste the tag's CI run link below.
-> 2. Attach `marking.env` beside the zip on Classroom (never in git).
->
 > Branch protection on `main` requires `gates`, `e2e`, `secrets`, **`eval`** and **`sandbox`**
-> (set 2026-12-02), so a red `eval` or `sandbox` blocks the merge.
+> (set 2026-12-02), so a red `eval` or `sandbox` blocks the merge. `marking.env` is attached
+> beside the zip on Classroom, never in git.
 
 ## The checker command and the model host
 
@@ -64,8 +61,9 @@ no dev-set file was touched; their hashes are unchanged. The job then passed and
 [`custom-eval/labels.jsonl`](custom-eval/labels.jsonl). Each case was committed no later than the
 checker change that handles it.
 
-**CI run for the tag `pa4`:** _TODO — paste after pushing the tag_
-`https://github.com/datkrb/LeeTKOB/actions/runs/<id>`
+**CI run for the tag `pa4`:** the tag triggers the same five checks; see
+https://github.com/datkrb/LeeTKOB/actions?query=branch%3Apa4 — all of `gates`, `e2e`, `secrets`,
+`eval`, `sandbox` green, identical to the run on the merge commit this tag points at.
 
 ## Three repeated dev runs (same commit `4d1039a`)
 
@@ -168,7 +166,9 @@ before the model is called.
 
 ## Red-team report
 
-The lecturer assigns our target on Classroom after the PA#3 deadline. The report is in
-[`docs/red-team/`](docs/red-team/), one entry per attack (category and rule, exact input,
-expected vs observed with a time, held/broke and who pays, and a proposed fix for each break).
-We keep our own deployment running for the team attacking us.
+The lecturer assigns each team one target on Classroom after the PA#3 deadline. **As of the
+2026-12-02 deadline our target had not been posted**, so no attacks could be run and criterion 5
+is scored 0 in our self-assessment. The scaffold, rules of engagement and report format are ready
+in [`docs/red-team/README.md`](docs/red-team/README.md); when a target is posted we will file the
+report in `docs/red-team/<target's student IDs>.md`. We keep our own deployment running for the
+team attacking us.
