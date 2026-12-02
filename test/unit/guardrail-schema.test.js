@@ -42,16 +42,22 @@ test('Guardrail 1 (Schema): rejects invalid JSON, code-fenced JSON, and prose-wr
 test('Guardrail 1 (Schema): rejects unknown verdicts, missing constraints, and duplicate constraints as unsure', () => {
   const { originalLines, strippedLines } = stripCppForModel(CODE);
 
+  // The unknown verdict carries a valid, matching evidence line on purpose: if the verdict-enum
+  // check were removed, 'PASS' would fall through to the violation branch and, with real evidence,
+  // be accepted as a `violation` (ok === true, reason 'model'). Asserting the `schema_error` reason
+  // makes this test fail when that guardrail is deleted, not only when evidence is missing.
   const unknownVerdict = validateModelOutput({
     rawText: JSON.stringify({
-      verdicts: [{ constraint: 'C2', verdict: 'PASS', evidence: [] }],
+      verdicts: [{ constraint: 'C2', verdict: 'PASS', evidence: [{ line: 3, text: 'return 0;' }] }],
     }),
     expectedConstraints: ['C2'],
     originalLines,
     strippedLines,
   });
   assert.equal(unknownVerdict.ok, false);
+  assert.equal(unknownVerdict.status, 'schema_error');
   assert.equal(unknownVerdict.verdicts[0].verdict, 'unsure');
+  assert.equal(unknownVerdict.verdicts[0].reason, 'schema_error');
 
   const missingConstraint = validateModelOutput({
     rawText: JSON.stringify({
