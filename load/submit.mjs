@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 
+/** @param {(ms: number) => Promise<void>} [sleep] */
 export async function sendSubmission(post, sleep = wait) {
   const key = randomUUID();
   let result;
