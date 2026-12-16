@@ -344,3 +344,50 @@ test('two sandbox slots can overlap while one lab spends its budget only once', 
     db.close();
   }
 });
+
+test('blocked semantic review releases the judge slot while jobs remain pending until shutdown drains them', async () => {
+  const db = open();
+  const { labId } = seedLabWithConstraints(db);
+  for (const studentId of [4, 5, 4, 5])
+    enqueueSubmission(db, { labId, studentId, code: 'int main(){}' });
+  let release;
+  const blocked = new Promise((resolve) => {
+    release = () => resolve(undefined);
+  });
+  let calls = 0;
+  const worker = createWorkerLoop({
+    db,
+    concurrency: 1,
+    pollMs: 5,
+    modelOff: false,
+    judgeCode: async () => ({ status: 'accepted' }),
+    callModel: async () => {
+      calls++;
+      await blocked;
+      return {
+        responseText: JSON.stringify({
+          verdicts: [{ constraint: 'C2', verdict: 'pass', evidence: [] }],
+        }),
+      };
+    },
+  });
+  const count = (sql) => db.prepare(sql).get().n;
+  try {
+    worker.start();
+    const accepted = "SELECT COUNT(*) n FROM submission_details WHERE status='accepted'";
+    for (let i = 0; i < 100 && count(accepted) < 4; i++) await delay(5);
+    assert.equal(count(accepted), 4);
+    assert.equal(calls, 1);
+    assert.equal(count("SELECT COUNT(*) n FROM judge_jobs WHERE status='running'"), 4);
+    const draining = worker.stop();
+    release();
+    await draining;
+    assert.equal(count("SELECT COUNT(*) n FROM judge_jobs WHERE status='done'"), 4);
+    assert.equal(count("SELECT COUNT(*) n FROM spans WHERE name='review.wait'"), 4);
+    assert.equal(calls, 4);
+  } finally {
+    release();
+    await worker.stop();
+    db.close();
+  }
+});
