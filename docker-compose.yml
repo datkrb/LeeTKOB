@@ -47,6 +47,7 @@ services:
         condition: service_healthy
     environment:
       SEED: accounts
+      JUDGE_CONCURRENCY: ${JUDGE_CONCURRENCY:-2}
       SANDBOX_IMAGE: leetkob-sandbox
       LLM_PROVIDER: gemini
       LLM_MODEL: ${LLM_MODEL:-gemini-2.5-flash}
