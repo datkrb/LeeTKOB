@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LeeTKOB · Judge operations</title>
+    <link rel="stylesheet" href="/app.css" />
+    <link rel="stylesheet" href="/ops.css" />
+  </head>
+  <body>
+    <header>
+      <h1>LeeTKOB / Judge operations</h1>
+      <form id="access" class="row">
+        <input
+          type="password"
+          placeholder="Observer token"
+          aria-label="Observer token"
+          required
+          autocomplete="off"
+        /><button class="primary">Connect</button>
+      </form>
+      <span id="updated"></span>
+    </header>
+    <p role="status" id="status"></p>
+    <main hidden>
+      <section id="slo"></section>
+      <div id="metrics"></div>
+      <section>
+        <form id="lookup" class="row">
+          <h2>Submission trace</h2>
+          <input
+            type="number"
+            required
+            min="1"
+            placeholder="Submission ID"
+            aria-label="Submission ID"
+          /><button>Find trace</button>
+        </form>
+        <div id="trace"></div>
+      </section>
+      <section>
+        <h2>Model spend per lab</h2>
+        <div id="labs"></div>
+      </section>
+      <section>
+        <h2>Alert history</h2>
+        <div id="alerts"></div>
+      </section>
+    </main>
+    <script type="module" src="/ops.js"></script>
+  </body>
+</html>

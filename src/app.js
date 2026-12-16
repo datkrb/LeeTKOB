@@ -1,3 +1,5 @@
+import { span, trace, countRequest } from './ops/telemetry.js';
+import { snapshot, labResults } from './ops/metrics.js';
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { send, problem, readJson } from './http.js';
@@ -16,6 +18,9 @@ for (const file of [
   'new-lab.js',
   'reviews.js',
   'lab.js',
+  'ops.html',
+  'ops.js',
+  'ops.css',
 ]) {
   const path = file === 'index.html' ? '/' : '/' + file.replace('.html', '');
   const type = file.endsWith('.js')
@@ -78,9 +83,10 @@ function validateLab(b) {
 
 /**
  * @param {any} db
- * @param {{ sampleRng?: () => number, samplePassRate?: number }} [options]
+ * @param {{ sampleRng?: () => number, samplePassRate?: number,opsToken?:string,commit?:string }} [options]
  */
 export function createApp(db, options = {}) {
+  const opsToken = options.opsToken ?? process.env.OPS_TOKEN;
   const sampleRng = options.sampleRng ?? Math.random;
   const samplePassRate = options.samplePassRate ?? 0.1;
   const q = {
@@ -134,6 +140,7 @@ export function createApp(db, options = {}) {
   const idFrom = (s) => (/^[1-9]\d{0,15}$/.test(s) ? Number(s) : null);
 
   async function handle(req, res) {
+    const started = Date.now();
     const url = new URL(req.url, 'http://x');
     const p = url.pathname.split('/').filter(Boolean);
 
@@ -141,6 +148,19 @@ export function createApp(db, options = {}) {
     if (req.method === 'GET' && asset) {
       res.writeHead(200, { 'content-type': asset.type + '; charset=utf-8' });
       return res.end(asset.body);
+    }
+    if (req.method === 'GET' && url.pathname === '/version') {
+      return send(res, 200, { commit: options.commit ?? process.env.BUILD_SHA ?? 'development' });
+    }
+    if (p[0] === 'api' && p[1] === 'ops') {
+      if (!opsToken || req.headers.authorization !== 'Bearer ' + opsToken)
+        return problem(res, 401, 'unauthenticated', 'Observer token required');
+      if (req.method === 'GET' && p.length === 2) return send(res, 200, snapshot(db));
+      if (req.method === 'GET' && p.length === 4 && p[2] === 'submissions' && idFrom(p[3])) {
+        const result = trace(db, idFrom(p[3]));
+        if (result.spans.length) return send(res, 200, result);
+      }
+      return problem(res, 404, 'not-found', 'No such trace');
     }
     if (p[0] !== 'api') return problem(res, 404, 'not-found', 'No such route');
     const me = whoIs(req);
@@ -279,6 +299,7 @@ export function createApp(db, options = {}) {
         return problem(res, 409, 'lab-published', 'This lab is closed.');
       if (result.error)
         return problem(res, 409, 'key-conflict', 'This key belongs to different code.');
+      span(db, result.submissionId, result.replay ? 'http.retry' : 'http.submit', started, '202');
       return send(res, 202, { id: result.submissionId, status: 'queued', notice: NOTICE });
     }
 
@@ -310,17 +331,24 @@ export function createApp(db, options = {}) {
     if (req.method === 'GET' && p[1] === 'labs' && p.length === 4) {
       const lab = q.lab.get(idFrom(p[2]));
       if (!lab || !isStaff(me, lab.class_id)) return problem(res, 404, 'not-found', 'No such lab');
+      if (p[3] === 'results') return send(res, 200, labResults(db, lab.id));
       if (p[3] === 'review') return send(res, 200, reviews.queue(lab));
       if (p[3] === 'appeals') return send(res, 200, { items: appeals.items(lab.id) });
     }
     return problem(res, 404, 'not-found', 'No such route');
   }
 
-  return createServer((req, res) =>
-    handle(req, res).catch((e) => {
-      console.error(e);
+  return createServer((req, res) => {
+    res.once('finish', () => {
+      try {
+        countRequest(db, res.statusCode);
+      } catch {
+        console.error('Could not record HTTP counters');
+      }
+    });
+    handle(req, res).catch(() => {
       // A fixed sentence: never the SQL message, a table name or a stack (contract §2).
       if (!res.headersSent) problem(res, 500, 'internal', 'Something went wrong on our side.');
-    }),
-  );
+    });
+  });
 }

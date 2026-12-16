@@ -1,3 +1,4 @@
+import { telemetrySchema } from './ops/telemetry.js';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -198,6 +199,7 @@ export function open(dbPath = ':memory:', { seed: kind = 'demo', tokens = {} } =
   }
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
+  db.exec(telemetrySchema);
   const { n } = /** @type {{ n: number }} */ (db.prepare('SELECT COUNT(*) AS n FROM users').get());
   if (n === 0) seed(db, kind, tokens);
   return db;

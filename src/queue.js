@@ -22,7 +22,7 @@ function insertSubmission(db, { labId, studentId, code }) {
   const submissionId = Number(subInfo.lastInsertRowid);
 
   db.prepare(
-    "INSERT INTO submission_details (submission_id, code, status) VALUES (?, ?, 'queued')",
+    "INSERT INTO submission_details (submission_id, code, status, created_at) VALUES (?, ?, 'queued', strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
   ).run(submissionId, String(code ?? ''));
 
   const jobInfo = db
@@ -89,7 +89,7 @@ export function claimNextJob(db) {
         `UPDATE judge_jobs
          SET status = 'running',
              attempts = attempts + 1,
-             locked_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
+             locked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
              error = NULL
          WHERE id = ? AND status = 'queued'`,
       )
@@ -118,7 +118,7 @@ export function completeJob(db, jobId) {
   db.prepare(
     `UPDATE judge_jobs
      SET status = 'done',
-         finished_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
+         finished_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
          error = NULL
      WHERE id = ?`,
   ).run(jobId);
@@ -134,7 +134,7 @@ export function failJob(db, jobId, errorMessage) {
   db.prepare(
     `UPDATE judge_jobs
      SET status = 'failed',
-         finished_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
+         finished_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
          error = ?
      WHERE id = ?`,
   ).run(String(errorMessage ?? 'unknown error'), jobId);
