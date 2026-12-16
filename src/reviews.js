@@ -25,7 +25,8 @@ function describeReason(reason) {
 
 export function createReviews(db, isStaff, sampling) {
   const q = {
-    byLab: db.prepare(`SELECT s.id, u.name AS student, s.verdict, s.decision FROM submissions s
+    byLab:
+      db.prepare(`SELECT s.id, u.name AS student, s.verdict, s.decision FROM counted_submissions s
                        JOIN users u ON u.id = s.student_id WHERE s.lab_id = ? ORDER BY s.id`),
     submission: db.prepare(`SELECT s.id, l.class_id,l.published_at FROM submissions s
                             JOIN labs l ON l.id = s.lab_id WHERE s.id = ?`),
@@ -35,11 +36,11 @@ export function createReviews(db, isStaff, sampling) {
                                c.deduction, v.verdict, v.evidence_json, v.reason, v.decision,
                                d.code
                              FROM constraint_verdicts v
-                             JOIN submissions s ON s.id = v.submission_id
+                             JOIN counted_submissions s ON s.id = v.submission_id
                              JOIN users u ON u.id = s.student_id
                              JOIN constraints c ON c.id = v.constraint_id
                              JOIN submission_details d ON d.submission_id = s.id
-                             WHERE s.id IN (SELECT id FROM counted_submissions) AND s.lab_id = ? AND v.in_queue = 1
+                             WHERE s.lab_id = ? AND v.in_queue = 1
                              ORDER BY s.id, c.id`),
     verdict:
       db.prepare(`SELECT v.id, v.verdict,v.decision,v.evidence_json,d.code,l.class_id,l.published_at FROM constraint_verdicts v
@@ -161,7 +162,12 @@ export function createReviews(db, isStaff, sampling) {
     if (result === 'missing')
       return problem(res, 404, 'not-found', legacy ? 'No such submission' : 'No such verdict');
     if (result === 'published')
-      return problem(res, 409, 'lab-published', 'Published marks can only change through appeals.');
+      return problem(
+        res,
+        409,
+        'lab-published',
+        'Use an appeal or a documented adjustment after publication.',
+      );
     if (result === 'evidence')
       return problem(
         res,
@@ -170,7 +176,7 @@ export function createReviews(db, isStaff, sampling) {
         'A new violation requires a valid source line and reason.',
       );
     if (result === 'invalid')
-      return problem(res, 400, 'invalid-body', 'decision must be confirm or overturn');
+      return problem(res, 400, 'invalid-body', 'Choose a valid review decision or outcome');
     return send(res, 200, {
       id,
       decision: body.decision ?? (body.outcome === 'pass' ? 'overturn' : 'confirm'),

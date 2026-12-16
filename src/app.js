@@ -1,5 +1,6 @@
-import { span, trace, countRequest } from './ops/telemetry.js';
+import { trace, countRequest } from './ops/telemetry.js';
 import { snapshot, labResults } from './ops/metrics.js';
+import { withTransaction } from './transaction.js';
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { send, problem, readJson } from './http.js';
@@ -145,6 +146,11 @@ export function createApp(db, options = {}) {
     const p = url.pathname.split('/').filter(Boolean);
 
     const asset = assets.get(url.pathname);
+    res.setHeader('cache-control', 'no-store');
+    if (req.method === 'GET' && url.pathname === '/favicon.ico') {
+      res.writeHead(204);
+      return res.end();
+    }
     if (req.method === 'GET' && asset) {
       res.writeHead(200, { 'content-type': asset.type + '; charset=utf-8' });
       return res.end(asset.body);
@@ -214,10 +220,10 @@ export function createApp(db, options = {}) {
         (typeof body.deadline !== 'string' || !Number.isFinite(deadline) || deadline <= Date.now())
       )
         return problem(res, 400, 'invalid-body', 'Choose a future submission deadline.');
-      db.exec('BEGIN IMMEDIATE');
-      let labId;
-      try {
-        labId = Number(q.insertLab.run(lab.classId, lab.title, lab.statement).lastInsertRowid);
+      const labId = withTransaction(db, () => {
+        const labId = Number(
+          q.insertLab.run(lab.classId, lab.title, lab.statement).lastInsertRowid,
+        );
         db.prepare('INSERT INTO lab_schedule(lab_id,deadline) VALUES(?,?)').run(labId, deadline);
         lab.tests.forEach((t, i) =>
           q.insertTest.run(labId, String(i + 1).padStart(2, '0'), t.input, t.output),
@@ -231,11 +237,8 @@ export function createApp(db, options = {}) {
             c.deduction,
           ),
         );
-        db.exec('COMMIT');
-      } catch (e) {
-        db.exec('ROLLBACK');
-        throw e;
-      }
+        return labId;
+      });
       return send(res, 201, {
         id: labId,
         classId: lab.classId,
@@ -292,14 +295,13 @@ export function createApp(db, options = {}) {
       const key = req.headers['idempotency-key'];
       if (key !== undefined && !/^[A-Za-z0-9._:-]{1,128}$/.test(key))
         return problem(res, 400, 'invalid-body', 'Invalid Idempotency-Key');
-      const result = submitOnce(db, { labId: lab.id, studentId: me.id, code, key });
+      const result = submitOnce(db, { labId: lab.id, studentId: me.id, code, key, started });
       if (result.error === 'deadline-passed')
         return problem(res, 409, 'deadline-passed', 'The submission deadline has passed.');
       if (result.error === 'lab-published')
         return problem(res, 409, 'lab-published', 'This lab is closed.');
       if (result.error)
         return problem(res, 409, 'key-conflict', 'This key belongs to different code.');
-      span(db, result.submissionId, result.replay ? 'http.retry' : 'http.submit', started, '202');
       return send(res, 202, { id: result.submissionId, status: 'queued', notice: NOTICE });
     }
 

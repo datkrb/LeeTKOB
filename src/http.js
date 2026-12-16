@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 // No framework on purpose: every status code in the contract is visible in src/app.js.
 
 const PROBLEM_BASE = 'https://leetkob.example/problems/';
@@ -34,8 +35,9 @@ export function problem(res, status, slug, detail, extra = {}) {
 }
 
 export async function readJson(req) {
-  let raw = '';
-  for await (const chunk of req) raw += chunk;
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  const raw = Buffer.concat(chunks).toString('utf8');
   if (!raw) return {};
   try {
     return JSON.parse(raw);

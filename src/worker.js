@@ -94,6 +94,7 @@ export async function processJob(db, job, deps) {
     const judgeStatus = judgeResult.status;
     span(db, sub.id, 'sandbox', judgeStart, judgeStatus);
 
+    const saveStart = Date.now();
     withTransaction(db, () => {
       const record = db.prepare(
         'INSERT INTO judge_cases(submission_id,name,verdict) VALUES(?,?,?)',
@@ -116,7 +117,7 @@ export async function processJob(db, job, deps) {
 
       if (judgeStatus !== 'accepted') {
         completeJob(db, job.id);
-        span(db, sub.id, 'store', judgeStart, judgeStatus);
+        span(db, sub.id, 'store', saveStart, judgeStatus);
       }
     });
     if (judgeStatus !== 'accepted') {
@@ -127,15 +128,17 @@ export async function processJob(db, job, deps) {
     return await (deps.scheduleReview ? deps.scheduleReview(sub.lab_id, review) : review());
   } catch (err) {
     const message = 'Judge processing failed';
-    span(db, job.submissionId, 'worker', Date.now(), 'error');
-    db.prepare(
-      `UPDATE submission_details
+    withTransaction(db, () => {
+      span(db, job.submissionId, 'worker', Date.now(), 'error');
+      db.prepare(
+        `UPDATE submission_details
        SET status = 'error',
            judge_output = ?,
            judged_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
        WHERE submission_id = ?`,
-    ).run(message, job.submissionId);
-    failJob(db, job.id, message);
+      ).run(message, job.submissionId);
+      failJob(db, job.id, message);
+    });
     throw err;
   }
 }
@@ -153,7 +156,7 @@ async function reviewAccepted(db, job, sub, constraints, deps) {
     statement: sub.statement,
     constraints,
     code: sub.code,
-    studentIdentity: { studentName: sub.student_name },
+    studentIdentity: { studentName: sub.student_name, studentId: String(sub.student_id) },
     modelOff: deps.modelOff,
     budgetExceeded: overBudget,
     callModel: deps.callModel,
@@ -169,8 +172,7 @@ async function reviewAccepted(db, job, sub, constraints, deps) {
 
   // 3. Persist call log + idempotent constraint_verdicts atomically (never publish!)
   const storeStart = Date.now();
-  db.exec('BEGIN IMMEDIATE');
-  try {
+  withTransaction(db, () => {
     if (checkRes.callLog) {
       recordLlmCallLog(db, {
         submissionId: sub.id,
@@ -208,11 +210,7 @@ async function reviewAccepted(db, job, sub, constraints, deps) {
     db.prepare('UPDATE submissions SET verdict = ? WHERE id = ?').run(overall, sub.id);
     completeJob(db, job.id);
     span(db, sub.id, 'store', storeStart, overall);
-    db.exec('COMMIT');
-  } catch (txErr) {
-    db.exec('ROLLBACK');
-    throw txErr;
-  }
+  });
 
   return {
     submissionId: sub.id,
@@ -307,20 +305,8 @@ if (isDirectRun) {
   const dbPath = process.env.DB_PATH || 'data/leetkob.db';
   // Same seed choice as the server: whichever process opens an empty database first seeds it.
   const db = open(dbPath, { seed: process.env.SEED === 'accounts' ? 'accounts' : 'demo' });
-  /** @type {Parameters<typeof processJob>[2]['judgeCode']} */
-  let judgeCode;
-  try {
-    // Dynamic import so worker integrates with src/sandbox.js once available on main.
-    const sandboxModule = './sandbox.js';
-    const sandboxMod = await import(sandboxModule);
-    judgeCode = sandboxMod.judgeSubmissionInSandbox;
-  } catch {
-    console.error('Sandbox runner (src/sandbox.js) is not available yet.');
-    db.close();
-    process.exit(1);
-  }
-
-  const loop = createWorkerLoop({ db, judgeCode });
+  const { judgeSubmissionInSandbox } = await import('./sandbox.js');
+  const loop = createWorkerLoop({ db, judgeCode: judgeSubmissionInSandbox });
   console.log(`LeeTKOB worker started (db: ${dbPath})`);
   loop.start();
 

@@ -1,6 +1,7 @@
 // SQLite-backed FIFO submission judge queue for LeeTKOB.
 // Supports atomic job claiming across separate server and worker processes.
 
+import { span } from './ops/telemetry.js';
 import { withTransaction } from './transaction.js';
 
 /**
@@ -34,7 +35,7 @@ function insertSubmission(db, { labId, studentId, code }) {
 }
 
 // Read publication and retry state under the same lock as the enqueue.
-export function submitOnce(db, { labId, studentId, code, key }) {
+export function submitOnce(db, { labId, studentId, code, key, started }) {
   return withTransaction(db, () => {
     if (key) {
       const replay = db
@@ -44,10 +45,11 @@ export function submitOnce(db, { labId, studentId, code, key }) {
         WHERE k.lab_id=? AND k.student_id=? AND k.request_key=?`,
         )
         .get(labId, studentId, key);
-      if (replay)
-        return replay.code === code
-          ? { submissionId: replay.submission_id, replay: true }
-          : { error: 'key-conflict' };
+      if (replay) {
+        if (replay.code !== code) return { error: 'key-conflict' };
+        span(db, replay.submission_id, 'http.retry', started, '202');
+        return { submissionId: replay.submission_id, replay: true };
+      }
     }
     if (db.prepare('SELECT published_at FROM labs WHERE id=?').get(labId).published_at) {
       return { error: 'lab-published' };
@@ -59,6 +61,7 @@ export function submitOnce(db, { labId, studentId, code, key }) {
       db.prepare(
         'INSERT INTO submission_keys (lab_id,student_id,request_key,submission_id) VALUES (?,?,?,?)',
       ).run(labId, studentId, key, submissionId);
+    span(db, submissionId, 'http.submit', started, '202');
     return { submissionId, replay: false };
   });
 }
