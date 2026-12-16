@@ -22,6 +22,7 @@ export async function callOpenAI(
     signal,
     body: JSON.stringify({
       model,
+      stream: false,
       messages: [
         { role: 'system', content: SYSTEM_INSTRUCTION },
         { role: 'user', content: prompt },
