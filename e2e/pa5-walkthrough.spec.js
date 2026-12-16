@@ -25,6 +25,17 @@ test('two students receive published marks and only the owner can appeal', async
       headers: { authorization: 'Bearer ' + token },
       body: JSON.stringify({ constraint: 'C1', reason: 'Please review.' }),
     });
+  async function deniedAppeal(page, error) {
+    await page.getByRole('link', { name: '← Labs' }).click();
+    await page.getByText('Appeal by submission number').click();
+    await page.getByLabel('Submission number', { exact: true }).fill('2');
+    await page.getByLabel('Constraint code').fill('C1');
+    await page.getByLabel('Appeal reason').fill('Please check my submission.');
+    await page.getByRole('button', { name: 'Submit appeal' }).click();
+    await expect(page.getByRole('alert')).toContainText(error);
+    await expect(page.locator('main')).not.toContainText('std::sort');
+    await page.getByText('#1 Sorting').click();
+  }
   try {
     const ta = await signIn('tok-ta-a');
     await ta.getByText('+ New lab').click();
@@ -65,6 +76,8 @@ test('two students receive published marks and only the owner can appeal', async
       });
       await expect(page.locator('td .accepted')).toBeVisible();
     }
+    await expect(ta.getByText('Appeal by submission number')).toHaveCount(0);
+    await deniedAppeal(students[1], '409 not-published');
     expect((await apiAppeal('tok-stu2')).status).toBe(409);
     db.prepare('UPDATE lab_schedule SET deadline=?').run(Date.now() - 1);
     await ta.getByText('review queue').click();
@@ -84,6 +97,7 @@ test('two students receive published marks and only the owner can appeal', async
     await ta.getByLabel('Decision reason').fill('The call is unconditional.');
     await ta.getByRole('button', { name: 'Reject' }).click();
     await expect(student.getByText('The call is unconditional.')).toBeVisible({ timeout: 8000 });
+    await deniedAppeal(students[0], '404 not-found');
     expect((await apiAppeal('tok-stu1')).status).toBe(404);
   } finally {
     await Promise.all(pages.map((page) => page.close()));
