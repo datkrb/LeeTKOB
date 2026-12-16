@@ -6,8 +6,25 @@ import { submitOnce } from './queue.js';
 import { createReviews } from './reviews.js';
 import { createAppeals } from './appeals.js';
 
-const PAGE = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-const APP_PAGE = readFileSync(new URL('../public/app.html', import.meta.url), 'utf8');
+const assets = new Map();
+for (const file of [
+  'index.html',
+  'app.html',
+  'app.css',
+  'ui.js',
+  'app.js',
+  'new-lab.js',
+  'reviews.js',
+  'lab.js',
+]) {
+  const path = file === 'index.html' ? '/' : '/' + file.replace('.html', '');
+  const type = file.endsWith('.js')
+    ? 'text/javascript'
+    : file.endsWith('.css')
+      ? 'text/css'
+      : 'text/html';
+  assets.set(path, { type, body: readFileSync(new URL('../public/' + file, import.meta.url)) });
+}
 
 const MAX_CODE = 65536;
 const NOTICE =
@@ -120,15 +137,12 @@ export function createApp(db, options = {}) {
     const url = new URL(req.url, 'http://x');
     const p = url.pathname.split('/').filter(Boolean);
 
-    if (req.method === 'GET' && p.length === 0) {
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      return res.end(PAGE);
+    const asset = assets.get(url.pathname);
+    if (req.method === 'GET' && asset) {
+      res.writeHead(200, { 'content-type': asset.type + '; charset=utf-8' });
+      return res.end(asset.body);
     }
-    if (req.method === 'GET' && p.length === 1 && p[0] === 'app') {
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      return res.end(APP_PAGE);
-    }
-
+    if (p[0] !== 'api') return problem(res, 404, 'not-found', 'No such route');
     const me = whoIs(req);
     if (!me) return problem(res, 401, 'unauthenticated', 'Sign in first');
 
