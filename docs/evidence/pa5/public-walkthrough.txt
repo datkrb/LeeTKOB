@@ -1,0 +1,13 @@
+2026-12-16T06:14:03.112Z {"base":"https://3.106.166.85.sslip.io","commit":"c4c39c9bdb5aaf309e8e1a519ba7be48d5108b0f"}
+2026-12-16T06:14:06.462Z {"lab":1,"deadline":"2026-12-16T06:15:01.084Z","kinds":["hard","semantic"]}
+2026-12-16T06:14:09.860Z {"student":1,"submission":1,"http":202,"state":"queued"}
+2026-12-16T06:14:09.872Z {"student":2,"submission":2,"http":202,"state":"queued"}
+2026-12-16T06:14:13.535Z {"submission":2,"observedWithoutReload":"accepted","cases":[{"name":"01","verdict":"AC"}],"privateBeforePublish":true}
+2026-12-16T06:14:13.543Z {"submission":1,"observedWithoutReload":"accepted","cases":[{"name":"01","verdict":"AC"}],"privateBeforePublish":true}
+2026-12-16T06:14:13.808Z {"early":{"type":"https://leetkob.example/problems/not-published","title":"Marks not published","status":409,"detail":"Wait until the TA publishes the marks."}}
+2026-12-16T06:14:17.143Z {"review":[{"submissionId":1,"constraint":"C1","verdict":"pass","reason":"hard-rule"},{"submissionId":1,"constraint":"C2","verdict":"unsure","reason":"model_error"},{"submissionId":2,"constraint":"C1","verdict":"violation","reason":"hard-rule"},{"submissionId":2,"constraint":"C2","verdict":"unsure","reason":"model_error"}],"spend":0}
+2026-12-16T06:15:03.618Z {"submission":1,"publishedAt":"2026-12-16T06:15:01Z","mark":10,"deductions":0}
+2026-12-16T06:15:04.239Z {"submission":2,"publishedAt":"2026-12-16T06:15:01Z","mark":7,"deductions":3}
+2026-12-16T06:15:07.548Z {"submission":2,"mark":7,"history":[{"state":"open","reason":"I used sort only to order the two values.","at":"2026-12-16T06:15:03.337Z","actor":"stu2"},{"state":"rejected","reason":"The call on line 6 runs on valid input and breaks C1.","at":"2026-12-16T06:15:05.006Z","actor":"ta_a"}]}
+2026-12-16T06:15:08.348Z {"foreign":{"type":"https://leetkob.example/problems/not-found","title":"Not found","status":404,"detail":"No such submission"}}
+2026-12-16T06:15:08.693Z {"lab":1,"ops":{"id":1,"calls":2,"cost":0,"model":"all-models"}}
