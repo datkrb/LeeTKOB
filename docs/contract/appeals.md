@@ -40,3 +40,10 @@ A 200 response records old and new marks, actor, time and reason. An open appeal
 settled first (409 `appeal-conflict`). Corrections preserve the appeal and review history.
 A later accepted appeal adds back its effective deduction up to 10 when a manual mark exists.
 Students cannot appeal the manual change.
+
+## 5. File by submission number
+
+Students can file from the Labs screen using a positive submission number, a constraint
+code and a reason. This sends the same request as the deduction form. No lookup reveals
+another student's work. Show the problem status, type suffix and detail on rejection.
+On success show the submission number and constraint, then clear the fields.
