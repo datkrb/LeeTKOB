@@ -17,8 +17,17 @@ h2 {
 #metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
-  gap: 1rem;
+  gap: 1.25rem 0.75rem;
   margin: 1.2rem 0;
+}
+#metrics > div {
+  min-width: 0;
+  padding: 0.5rem 0;
+  border-top: 2px solid var(--line);
+  font-weight: 600;
+}
+#metrics small {
+  font-weight: 400;
 }
 #metrics strong {
   display: block;
@@ -63,7 +72,46 @@ td:first-child {
 th {
   position: sticky;
   top: 0;
-  background: #fff;
+  background: var(--soft);
+}
+#lookup button {
+  white-space: nowrap;
+}
+#trace:not(:empty) {
+  margin-top: 0.85rem;
+}
+#trace details {
+  margin-top: 1rem;
+}
+#trace,
+#labs,
+#alerts {
+  overflow: auto;
+}
+#trace table {
+  margin-top: 0.5rem;
+}
+@media (max-width: 620px) {
+  #metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #metrics strong {
+    font-size: 1.35rem;
+  }
+  #lookup h2 {
+    flex-basis: 100%;
+    margin: 0 0 0.4rem;
+  }
+  #lookup input {
+    flex: 1;
+    min-width: 0;
+  }
+  #slo {
+    font-size: 0.9rem;
+  }
+  #updated {
+    font-size: 0.78rem;
+  }
 }
 #access[hidden] {
   display: none;
