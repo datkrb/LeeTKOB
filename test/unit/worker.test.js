@@ -350,6 +350,7 @@ test('blocked semantic review releases the judge slot while jobs remain pending 
   const { labId } = seedLabWithConstraints(db);
   for (const studentId of [4, 5, 4, 5])
     enqueueSubmission(db, { labId, studentId, code: 'int main(){}' });
+  /** @type {() => void} */
   let release;
   const blocked = new Promise((resolve) => {
     release = () => resolve(undefined);
@@ -371,7 +372,7 @@ test('blocked semantic review releases the judge slot while jobs remain pending 
       };
     },
   });
-  const count = (sql) => db.prepare(sql).get().n;
+  const count = (sql) => /** @type {{n:number}} */ (db.prepare(sql).get()).n;
   try {
     worker.start();
     const accepted = "SELECT COUNT(*) n FROM submission_details WHERE status='accepted'";
