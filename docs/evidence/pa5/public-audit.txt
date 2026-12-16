@@ -1,0 +1,2 @@
+{"at":"2026-12-16T06:19:42.433Z","commit":"351fb706f6dbd99edfee51cd7ed60b5d488267f9","lab":3,"groups":[{"reason":"budget_exceeded","n":9},{"reason":"hard-rule","n":80},{"reason":"model","n":71}],"calls":[{"status":"ok","n":71,"prompt":144926,"output":2812,"usd":0.0505078,"ms":1273.619718309859}]}
+{"time":1797401875724,"service":"web","level":"warn","event":"judge-slo","objective":0.95,"targetMs":60000,"windowMs":900000,"total":84,"misses":32,"ratio":0.6190476190476191,"state":"fired"}
