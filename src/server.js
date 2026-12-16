@@ -17,7 +17,7 @@ for (const u of USERS) {
 }
 const db = open(dbPath, { seed, tokens });
 if (seed === 'accounts') provisionAccounts(db, tokens, process.env.LOAD_SEED);
-const server = createApp(db).listen(port, () => {
+const server = createApp(db, { publicHome: seed === 'accounts' }).listen(port, () => {
   console.log(`LeeTKOB server on http://localhost:${port} (db: ${dbPath}, seed: ${seed})`);
 });
 
