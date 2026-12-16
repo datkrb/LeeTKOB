@@ -72,6 +72,7 @@ test('§2 gateway receives one stripped prompt and returns validated, metered ev
     );
     assert.deepEqual(body.response_format, { type: 'json_object' });
     assert.equal(body.model, env.OPENAI_MODEL);
+    assert.equal(body.stream, false);
     assert.doesNotMatch(init.body, /private-marker|fixture-gemini|fixture-openai|23120000/);
     return reply();
   });
