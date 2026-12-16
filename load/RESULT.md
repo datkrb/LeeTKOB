@@ -19,8 +19,7 @@ one CPU and 256 MiB per sandbox. The OpenAI-compatible model ID was `all-models`
 
 ![Public operations at 06:18:10 UTC while 21 submissions were queued](../docs/evidence/pa5/public-slo-trace.png)
 
-[Earlier screenshot with 40 queued](../docs/evidence/pa5/public-load.png) ·
-[dashboard snapshots](../docs/evidence/pa5/public-load-metrics.txt) ·
+[Dashboard snapshots](../docs/evidence/pa5/public-load-metrics.txt) ·
 [lab aggregates and SLO event](../docs/evidence/pa5/public-audit.txt).
 
 The dashboard covers all traffic including negative checks and earlier lab 1 errors.
@@ -90,15 +89,16 @@ the lab $0.0005078 over the $0.05 threshold. The remaining nine semantic verdict
 
 | Run and UTC start | Build | Final | Arrival spread | p50 | p95 | Drain |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Local, one slot 05:20:24.041 | [7df3707](../docs/evidence/pa5/baseline.txt) | 80 | 2.018 s | 22.411 s | 41.496 s | 45.459 s |
-| Local, two slots 05:21:54.555 | [e7317f9](../docs/evidence/pa5/two-slots.txt) | 80 | 1.830 s | 14.614 s | 26.226 s | 29.309 s |
+| Local, one slot 05:20:24.041 | `7df3707` | 80 | 2.018 s | 22.411 s | 41.496 s | 45.459 s |
+| Local, two slots 05:21:54.555 | `e7317f9` | 80 | 1.830 s | 14.614 s | 26.226 s | 29.309 s |
 | Public, real model 06:16:53.171 | [351fb70](../docs/evidence/pa5/public-load.txt) | 80 | 1.289 s | 51.487 s | 92.366 s | 94.941 s |
 | EC2 isolated replay 06:23:31.531 | [05d4adb](../docs/evidence/pa5/ec2-replay.txt) | 80 | 1.018 s | 11.073 s | 20.498 s | 92.840 s |
 
 Both local runs used Docker Desktop and `http://web:3007` with real sandboxes and
-`MODEL_OFF=1`. Neither contacted a provider. The [baseline dashboard](../docs/evidence/pa5/baseline.png)
+`MODEL_OFF=1`. Neither contacted a provider. The baseline dashboard
 showed 66 waiting and one running. [Commit e2ac6ab](https://github.com/datkrb/LeeTKOB/commit/e2ac6abbb02f71d966eb92c293d3e80f7441b879)
-enabled [two slots](../docs/evidence/pa5/two-slots.png).
+enabled two slots. Use `git show 5cf770f:docs/evidence/pa5/baseline.txt` for the first run
+and substitute `two-slots.txt` for the second. The matching screenshots use `.png`.
 
 **The last row is a controlled simulation.** The same EC2 machine ran a separate web
 instance, fresh volume and internal Docker network. The worker had no network, used the

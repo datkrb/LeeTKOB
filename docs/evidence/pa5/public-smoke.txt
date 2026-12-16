@@ -1,1 +1,0 @@
-2026-12-16T06:13:25.068Z {"base":"https://3.106.166.85.sslip.io","commit":"c4c39c9bdb5aaf309e8e1a519ba7be48d5108b0f","statuses":{"TOKEN_ADMIN":"admin","TOKEN_TA_A":"ta","TOKEN_TA_B":"ta","TOKEN_STU1":"student","TOKEN_STU2":"student","TOKEN_STU3":"student"},"observer":"read","observerWrite":401,"studentOps":401,"cap":0.05}

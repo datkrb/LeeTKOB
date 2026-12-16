@@ -219,17 +219,17 @@ Tool used throughout this checkpoint: Codex. Local commits only.
   The rejection remains final. A separate adjustment records actor, previous and new marks, time and reason.
 - Rejected a partial gate that would allow publication after the judge answered and before semantic review.
   [The regression](docs/evidence/pa5/publication-before.txt#L20-L53) caught two HTTP 200 responses in place of 409.
-  [Walkthrough on HTTPS](docs/evidence/pa5/verified-walkthrough.txt).
+  [Walkthrough on HTTPS](docs/evidence/pa5/public-checks.md#walkthrough).
 
 ### Deployment and model client
 
 - Changed deployment to build from an exported commit, verify its full SHA and keep credentials
-  separate from the archive. [Version and roles](docs/evidence/pa5/public-smoke.txt).
+  separate from the archive. [Version and roles](docs/evidence/pa5/public-checks.md#roles).
 - Rejected the assumption that omitting `stream` always returns a single JSON response.
-  The assistant's first client yielded two [error spans](docs/evidence/pa5/public-traces.txt)
-  and [manual fallback](docs/evidence/pa5/public-walkthrough.txt#L8). An authenticated probe
+  The assistant's first client yielded two [error spans](docs/evidence/pa5/public-checks.md#model-failure)
+  and manual fallback (`store` status `unsure`). An authenticated probe
   returned an event stream. Explicit `stream: false` returned JSON. The test in `cf4d082`
-  failed before `351fb70` and the [new trace](docs/evidence/pa5/verified-traces.txt)
+  failed before `351fb70` and the [new trace](docs/evidence/pa5/public-checks.md#model-recovery)
   recorded successful calls with 2,126 and 2,737 tokens.
 - The live worker uses the OpenAI-compatible model ID `all-models`. Lab 2 recorded
   $0.0017449 across two calls. Lab 3 recorded $0.0505078 across 71 calls at the
@@ -239,9 +239,9 @@ Tool used throughout this checkpoint: Codex. Local commits only.
 ### Operations and alerts
 
 - Changed the dashboard to keep structured logs expanded through automatic refreshes.
-  The [first dashboard capture](docs/evidence/pa5/baseline.png) also exposed a visible
+  The first dashboard capture (`baseline.png`) also exposed a visible
   sign-in form after connection. Commit `e7317f9` fixed its hidden state.
-- Rejected an SLO denominator limited to finished jobs. The [worker outage drill](docs/evidence/pa5/slo.txt)
+- Rejected an SLO denominator limited to finished jobs. The [worker outage drill](docs/observability.md#controlled-local-drill)
   recorded the overdue job and both alert transitions. The [public alert](docs/evidence/pa5/public-audit.txt#L2)
   then recorded a real breach during the burst.
 
@@ -250,7 +250,7 @@ Tool used throughout this checkpoint: Codex. Local commits only.
 - Changed the runner to measure server rows, unique students and the job tail. Retries
   retain one idempotency key. The assistant initially assumed files copied into a
   non-root image would be readable from every checkout. A private archive produced
-  [EACCES](docs/evidence/pa5/runner-error.txt). Commit `05d4adb` sets file ownership.
+  `EACCES` (`runner-error.txt`). Commit `05d4adb` sets file ownership.
 - Rejected the assumption that two judge slots were sufficient. [The public run](docs/evidence/pa5/public-load.txt)
   missed the 60 s objective. Commit `a2fe90a` released slots before semantic review.
   The [replay](docs/evidence/pa5/ec2-replay.txt) used a test double at the team's request.
@@ -268,18 +268,20 @@ Tool used throughout this checkpoint: Codex. Local commits only.
 ### Release checks and UI · 16 December 2026
 
 - Changed the denied appeal walkthrough from console calls to an in-app form. Checked
-  [both refusals and an accepted appeal](docs/evidence/pa5/public-accept.txt) without
-  model calls. The read-only [role check](docs/evidence/pa5/roles-check.txt) covered
+  [both refusals and an accepted appeal](docs/evidence/pa5/public-checks.md#appeals) without
+  model calls. The read-only [role check](docs/evidence/pa5/public-checks.md#roles) covered
   six accounts, observer restrictions, trace 3 and 80 load accounts.
-- Rejected the first mobile rendering after [the capture](docs/evidence/pa5/mobile-accept.png)
+- Rejected the first mobile rendering after `mobile-accept.png`
   showed literal null text. Added a regression in `401d7ea`, fixed rendering in `1c359d9`
-  and checked [the new capture](docs/evidence/pa5/verified-mobile.png) and
-  [browser tests](docs/evidence/pa5/e2e-local.txt).
+  and checked `verified-mobile.png` and
+  [browser tests](e2e/pa5-layout.spec.js).
 - Fixed intermittent Windows fetch failures on forbidden test ports in `eab0055`.
-  [Local checks](docs/evidence/pa5/check-local.txt) passed. A valid C++ case hit a
-  [10 s timeout](docs/evidence/pa5/sandbox-local.txt) on the first Docker run.
-  Kept the limits and recorded the [10/10 rerun](docs/evidence/pa5/sandbox-rerun.txt).
+  Local checks passed. A valid C++ case hit a
+  10 s timeout (`sandbox-local.txt`) on the first Docker run.
+  Kept the limits and recorded the 10/10 rerun (`sandbox-rerun.txt`).
   The underlying cause of that timeout is unconfirmed.
 - The team shared PA2 feedback on retries and deadlines. Added HTTP assertions in
   `fa17c1d` for authorization on repeated keys and the order of deadline and review
-  checks. [Latest gate](docs/evidence/pa5/check-release.txt) passed 79 unit and 32 contract tests.
+  checks. The latest gate (`check-release.txt`) passed 79 unit and 32 contract tests.
+
+Intermediate PA5 files cited by name are available with `git show 5cf770f:docs/evidence/pa5/<filename>`.

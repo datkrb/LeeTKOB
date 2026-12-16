@@ -42,7 +42,7 @@ cannot hide an expired job. The web process and database must themselves be avai
 ## Controlled local drill
 
 On 16 December 2026, build `e7317f9`, we queued one submission with the worker stopped,
-then started the worker and submitted 20 more. The [capture](evidence/pa5/slo.txt#L3-L8)
+then started the worker and submitted 20 more. The capture (`git show 5cf770f:docs/evidence/pa5/slo.txt`)
 includes the observer snapshots, trace and two actual web log entries.
 
 | UTC | Evidence |
@@ -51,7 +51,7 @@ includes the observer snapshots, trace and two actual web log entries.
 | 05:23:12.532 | Alert fired with 1 miss out of 1. The oldest job exceeded 60 seconds. |
 | 05:23:22.535 | Alert resolved at 20/21 within target (95.24%). |
 
-[Dashboard during the breach](evidence/pa5/slo.png) · [Test with a timed-out model, model error, cost cap and redaction checks](../test/unit/telemetry.test.js).
+[Test with a timed-out model, model error, cost cap and redaction checks](../test/unit/telemetry.test.js).
 The isolated drill used the real sandbox with model calls disabled. It has its own database.
 
 ## Public burst
@@ -59,12 +59,12 @@ The isolated drill used the real sandbox with model calls disabled. It has its o
 On 16 December at 06:17:55.724 UTC the public web monitor recorded 32 misses among
 84 eligible submissions (61.90% on time). Match epoch `1797401875724` in the
 [web log](evidence/pa5/public-audit.txt#L2) to the third [dashboard snapshot](evidence/pa5/public-load-metrics.txt#L3)
-and [alert screenshot](evidence/pa5/public-slo.png). The [load report](../load/RESULT.md)
+and [alert screenshot](evidence/pa5/public-slo-trace.png). The [load report](../load/RESULT.md)
 explains the scheduling change. The alert remains visible in the deployment's alert history.
 
 ### Public alert history on 16 December 2026
 
-[Observer view](evidence/pa5/verified-ops.png) and [recorded transitions](evidence/pa5/public-accept.txt#L8)
+[Observer view](evidence/pa5/verified-ops.png) and [recorded transitions](evidence/pa5/public-checks.md#appeals)
 show 32 misses out of 84 at 06:17:55.724 UTC. At 06:31:54.713 UTC the rolling
 window emptied (0/0) and the monitor resolved the alert. This transition alone
 cannot establish performance under a new burst.

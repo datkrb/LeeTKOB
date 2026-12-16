@@ -39,9 +39,9 @@ The version endpoint reports the full Git commit built into the running image.
    Expect HTTP 404 `not-found`. The same form returns 201 for a valid first appeal
    by the owner on a published deduction.
 
-[Public UI checks including 8 → 10 and both refusals](docs/evidence/pa5/public-accept.txt) · [Mobile history](docs/evidence/pa5/verified-mobile.png)
+[Public UI checks including 8 → 10 and both refusals](docs/evidence/pa5/public-checks.md#appeals)
 
-[Public walkthrough log](docs/evidence/pa5/verified-walkthrough.txt) · [Student view](docs/evidence/pa5/verified-student.png) · [Model traces](docs/evidence/pa5/verified-traces.txt) · [Appeal contract](docs/contract/appeals.md)
+[Public walkthrough log](docs/evidence/pa5/public-checks.md#walkthrough) · [Model traces](docs/evidence/pa5/public-checks.md#model-recovery) · [Appeal contract](docs/contract/appeals.md)
 
 ### Publish boundary cases
 
@@ -80,7 +80,7 @@ the submission number and inspect the timeline and structured logs. The alert hi
 contains a breach during the public run at 06:17:55.724 UTC on 16 December 2026.
 [Metric definitions, traces and alert evidence](docs/observability.md).
 
-[Alert history](docs/evidence/pa5/verified-ops.png) · [Read-only role and trace checks](docs/evidence/pa5/roles-check.txt)
+[Alert history](docs/evidence/pa5/verified-ops.png) · [Read-only role and trace checks](docs/evidence/pa5/public-checks.md#roles)
 
 With the private marking file on the operator's machine, run
 `node --env-file=.env.marking scripts/verify-pa5.mjs HEAD 3` to compare the deployment

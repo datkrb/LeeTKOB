@@ -10,8 +10,8 @@ và [giám sát](https://3.106.166.85.sslip.io/ops). Dùng tài khoản chấm t
 | Mục | Tự chấm tạm | Cách kiểm chứng và điều kiện còn lại |
 |---|---:|---|
 | Public | 0/10 giữ lại | HTTPS và tài khoản đã chạy. Cần tag public đúng SHA và duy trì qua hai lần giảng viên truy cập. |
-| Publish, appeal, cập nhật trực tiếp | 20/20 | [Hai sinh viên](docs/evidence/pa5/verified-walkthrough.txt) và [ca chấp nhận riêng](docs/evidence/pa5/public-accept.txt). |
-| Quan sát | 20/20 | [Trace](docs/evidence/pa5/verified-traces.txt), [log máy chủ](docs/evidence/pa5/public-audit.txt), [alert](docs/evidence/pa5/verified-ops.png). |
+| Publish, appeal, cập nhật trực tiếp | 20/20 | [Hai sinh viên](docs/evidence/pa5/public-checks.md#walkthrough) và [ca chấp nhận riêng](docs/evidence/pa5/public-checks.md#appeals). |
+| Quan sát | 20/20 | [Trace](docs/evidence/pa5/public-checks.md#model-recovery), [log máy chủ](docs/evidence/pa5/public-audit.txt), [alert](docs/evidence/pa5/verified-ops.png). |
 | Tải | 19/20 | [Kết quả](load/RESULT.md) đủ 80. Giảng viên chạy lại độc lập. |
 | Sự cố | 20/20 | [Bảy phần và bằng chứng](docs/postmortem/2026-12-16-premature-publish.md). Đây là diễn tập có chủ đích. |
 | AI | 10/10 | [AI-LOG](AI-LOG.md) ghi sai sót, cách phát hiện và chi phí từ metrics. |
@@ -124,10 +124,11 @@ npm.cmd run test:sandbox
 
 Nếu đã có Chrome, có thể thay lệnh cài Chromium bằng
 `$env:CHROME_PATH='C:/Program Files/Google/Chrome/Application/chrome.exe'`.
-[Gate](docs/evidence/pa5/check-release.txt) gồm lint, format, typecheck, 79 unit và 32 contract.
-[Ba E2E](docs/evidence/pa5/e2e-local.txt) gồm layout 360/768/1280, walkthrough, Publish.
-[Sandbox lần đầu](docs/evidence/pa5/sandbox-local.txt) 9/10 vì bài hợp lệ gặp TLE khoảng 10 giây.
-[Chạy lại](docs/evidence/pa5/sandbox-rerun.txt) 10/10 cùng giới hạn. Chưa xác định nguyên nhân lần đầu.
+Gate gồm lint, format, typecheck, 79 unit và 32 contract.
+Ba E2E gồm layout 360/768/1280, walkthrough, Publish.
+Sandbox lần đầu 9/10 vì bài hợp lệ gặp TLE khoảng 10 giây.
+Chạy lại 10/10 cùng giới hạn. Chưa xác định nguyên nhân lần đầu.
+Xem log gốc bằng `git show 5cf770f:docs/evidence/pa5/check-release.txt`, thay tên file bằng `e2e-local.txt`, `sandbox-local.txt` hoặc `sandbox-rerun.txt` cho các lần chạy khác.
 Nếu tái diễn, ghi lại tài nguyên Docker và log trước khi chạy lại, giữ nguyên bảo vệ sandbox.
 
 Để rà lịch sử nhánh nộp bằng image Gitleaks đã tải, dùng thư mục tạm mới.
