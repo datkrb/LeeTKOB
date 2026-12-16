@@ -49,7 +49,7 @@ test('one id joins HTTP, queue, worker and safe model metadata for a read-only o
       }),
     }),
   });
-  assert.equal(evaluateSlo(db, Date.now()).state, 'resolved');
+  assert.equal(evaluateSlo(db, now + 62000).state, 'resolved');
   const trace = await (await request('/api/ops/submissions/1')).json();
   for (const name of ['http.submit', 'queue', 'sandbox', 'hard-rules', 'model', 'store']) {
     assert.ok(
