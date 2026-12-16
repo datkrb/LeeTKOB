@@ -146,3 +146,11 @@ Publishing is idempotent by its nature; no `Idempotency-Key` header is needed or
   `Sunset` (RFC 8594) headers at least 14 days before it is removed.
 - A change to this file is made in its own pull request, reviewed by a human before the code
   changes. Its history is the change log.
+
+## 6. PA5 clarification of §4.3 and labs §7
+
+Count distinct pending submissions, including queued or running jobs through storage of the
+constraint verdicts, even when the sandbox result is already visible. Draw the required pass
+sample and check pending work within the publication transaction. Once published, submissions
+and ordinary reviews are closed. [Appeals](appeals.md) preserve the original decision and
+publishedAt. Repeated Publish requests return the original timestamp.
