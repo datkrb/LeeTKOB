@@ -2,6 +2,8 @@
 
 [Public app](https://3.106.166.85.sslip.io/app) · [Version](https://3.106.166.85.sslip.io/version) · [Operations](https://3.106.166.85.sslip.io/ops) · [Load report](load/RESULT.md) · [Post-mortem](docs/postmortem/2026-12-16-premature-publish.md)
 
+[Vietnamese setup, rehearsal and release guide](PA5_GUIDE.md)
+
 The private `ACCESS.md` contains dedicated marking tokens. Sign in at `/app` as the class 1
 TA, student 1 and student 2 in separate tabs. Use the observer token only at `/ops`.
 The version endpoint reports the full Git commit built into the running image.
@@ -21,8 +23,9 @@ The version endpoint reports the full Git commit built into the running image.
 
 2. Submit two C++17 solutions that pass the tests. Use the banned call in the second one.
    Status updates without a reload. Open a submission by number to see the test results.
-   No grade or constraint verdict is visible to students yet. An early appeal returns
-   HTTP 409 `not-published`.
+   No grade or constraint verdict is visible to students yet. Before publication, as student 2, select
+   **← Labs** → **Appeal by submission number**. Enter your submission number, `C1`
+   and a reason. Press **Submit appeal** and check for HTTP 409 `not-published`.
 3. Open **review queue** as the TA. Refresh after the semantic checks finish. Decide all
    required reviews. Check the cited lines before confirming a violation. A new violation
    needs a source line and an explanation. After the deadline choose **Publish grades**.
@@ -32,20 +35,25 @@ The version endpoint reports the full Git commit built into the running image.
    The student sees the reason in the history. A rejection is final. To exercise acceptance,
    use a separate open appeal. Acceptance restores the applicable points. A separate staff
    correction records both marks, actor, timestamp and reason without changing the rejection.
-6. A request by student 1 to appeal student 2's submission returns HTTP 404 `not-found`.
-   The UI offers the form only on eligible deductions. To exercise both denied requests,
-   run the following in the signed-in student's browser console at `/app`, first as student
-   2 before publication and later as student 1. Enter student 2's submission number.
+6. As student 1, repeat the form in step 2 with student 2's submission number.
+   Expect HTTP 404 `not-found`. The same form returns 201 for a valid first appeal
+   by the owner on a published deduction.
 
-   ```js
-   const id = Number(prompt('Student 2 submission number'));
-   const { api } = await import('/ui.js');
-   await api('POST', '/api/submissions/' + id + '/appeals', {
-     constraint: 'C1', reason: 'Please recheck the cited line.'
-   }).catch(error => console.log(error.res.status, error.json.type));
-   ```
+[Public UI checks including 8 → 10 and both refusals](docs/evidence/pa5/public-accept.txt) · [Mobile history](docs/evidence/pa5/verified-mobile.png)
 
 [Public walkthrough log](docs/evidence/pa5/verified-walkthrough.txt) · [Student view](docs/evidence/pa5/verified-student.png) · [Model traces](docs/evidence/pa5/verified-traces.txt) · [Appeal contract](docs/contract/appeals.md)
+
+### Publish boundary cases
+
+For `POST /api/labs/{labId}/publish`, the server ignores `Idempotency-Key`. Every
+attempt checks authorization. An authorized repeat with the same, different or absent
+key returns 200 with the original `publishedAt`. Before a scheduled deadline an
+authorized attempt returns 409 `lab-open` (title `Lab open`) without publishing or
+exposing pending counts. Once the deadline passes, pending work still gives 409
+`reviews-pending`. A lab without a deadline skips the time check.
+See [Publish §4.4](docs/contract/publish.md), [scheduled labs §9](docs/contract/labs.md)
+and [HTTP regression tests](test/contract/publish.contract.test.js).
+Submission creation uses its own idempotency key for safe load retries.
 
 ## Product decisions
 
@@ -71,6 +79,13 @@ seconds and counts overdue unfinished jobs and errors as misses. Open Operations
 the submission number and inspect the timeline and structured logs. The alert history
 contains a breach during the public run at 06:17:55.724 UTC on 16 December 2026.
 [Metric definitions, traces and alert evidence](docs/observability.md).
+
+[Alert history](docs/evidence/pa5/verified-ops.png) · [Read-only role and trace checks](docs/evidence/pa5/roles-check.txt)
+
+With the private marking file on the operator's machine, run
+`node --env-file=.env.marking scripts/verify-pa5.mjs HEAD 3` to compare the deployment
+with the current checkout and inspect the existing trace for submission 3. This does
+not submit work or call the model. Use a known model-backed submission on a fresh host.
 
 ## Reproduce the burst
 

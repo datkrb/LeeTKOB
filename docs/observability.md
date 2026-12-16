@@ -61,3 +61,10 @@ On 16 December at 06:17:55.724 UTC the public web monitor recorded 32 misses amo
 [web log](evidence/pa5/public-audit.txt#L2) to the third [dashboard snapshot](evidence/pa5/public-load-metrics.txt#L3)
 and [alert screenshot](evidence/pa5/public-slo.png). The [load report](../load/RESULT.md)
 explains the scheduling change. The alert remains visible in the deployment's alert history.
+
+### Public alert history on 16 December 2026
+
+[Observer view](evidence/pa5/verified-ops.png) and [recorded transitions](evidence/pa5/public-accept.txt#L8)
+show 32 misses out of 84 at 06:17:55.724 UTC. At 06:31:54.713 UTC the rolling
+window emptied (0/0) and the monitor resolved the alert. This transition alone
+cannot establish performance under a new burst.

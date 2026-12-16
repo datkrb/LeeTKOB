@@ -1,5 +1,7 @@
 # LeeTKOB — C++ lab grading and review
 
+[PA5 public walkthrough](PA5.md) · [Hướng dẫn PA5 từ A đến Z](PA5_GUIDE.md) · [Assessment](SELF_ASSESSMENT_REPORT.md)
+
 CSC13114 Advanced Web Application Development · HK1 2026–2027 · team
 23120225 (Trần Gia Cường) · 23120226 (Nguyễn Ngọc Đại) · 23120229 (Nguyễn Hà Đạt).
 

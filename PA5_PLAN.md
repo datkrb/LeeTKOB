@@ -172,12 +172,15 @@ Phần tải sau tối ưu dùng model giả lập trên EC2, có ghi nhãn tron
 
 ### Checklist
 
+- [x] Kiểm tra hai lỗi appeal qua UI public, duyệt appeal riêng, đối chiếu điểm và audit.
+- [x] Kiểm tra responsive, đăng xuất, trace, lịch sử alert và quyền 80 tài khoản tải.
+- [x] Viết [hướng dẫn tự chạy, kiểm tra và đóng gói thử](PA5_GUIDE.md).
 - [x] Chạy các bộ kiểm thử local, soát lịch sử bằng Gitleaks và lập bảng tự đánh giá có bằng chứng.
 - [ ] Lint, format, typecheck, unit, contract, E2E, sandbox và các gate CI hiện có đều qua. Đối
   chiếu sáu hàng tự đánh giá với bằng chứng gốc và ghi phần chưa đạt nếu có.
 - [ ] Tag và push `pa5`, deploy đúng tag, đối chiếu full SHA qua HTTPS. Chạy smoke test, kiểm tra
   quyền chấm và kiểm tra lệnh load từ container trên public.
-- [ ] Thử truy cập từ bên ngoài hai lần cách nhau ít nhất sáu giờ khi chuẩn bị hoặc xác nhận release.
+- [ ] Theo dõi HTTPS trong kỳ chấm 24–30/12. Giảng viên thử hai ngày khác nhau, cách nhau ít nhất sáu giờ.
 - [ ] Sau khi tag, quay một video liên tục tối đa 10 phút trên URL public, đủ sáu bước. Kiểm tra
   link bằng quyền người xem.
 - [ ] Kiểm tra ZIP có `.git`, tag `pa5`, tài liệu, bằng chứng và `ACCESS.md`. Xác nhận `ACCESS.md`

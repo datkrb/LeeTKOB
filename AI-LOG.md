@@ -264,3 +264,22 @@ Tool used throughout this checkpoint: Codex. Local commits only.
   identifies the exercise and the limits of the impact measurement.
 - The team supplied the product FAQ and selected the environment, model budget and
   simulation-only rerun. Release approval, the recording and submission remain with the team.
+
+### Release checks and UI · 16 December 2026
+
+- Changed the denied appeal walkthrough from console calls to an in-app form. Checked
+  [both refusals and an accepted appeal](docs/evidence/pa5/public-accept.txt) without
+  model calls. The read-only [role check](docs/evidence/pa5/roles-check.txt) covered
+  six accounts, observer restrictions, trace 3 and 80 load accounts.
+- Rejected the first mobile rendering after [the capture](docs/evidence/pa5/mobile-accept.png)
+  showed literal null text. Added a regression in `401d7ea`, fixed rendering in `1c359d9`
+  and checked [the new capture](docs/evidence/pa5/verified-mobile.png) and
+  [browser tests](docs/evidence/pa5/e2e-local.txt).
+- Fixed intermittent Windows fetch failures on forbidden test ports in `eab0055`.
+  [Local checks](docs/evidence/pa5/check-local.txt) passed. A valid C++ case hit a
+  [10 s timeout](docs/evidence/pa5/sandbox-local.txt) on the first Docker run.
+  Kept the limits and recorded the [10/10 rerun](docs/evidence/pa5/sandbox-rerun.txt).
+  The underlying cause of that timeout is unconfirmed.
+- The team shared PA2 feedback on retries and deadlines. Added HTTP assertions in
+  `fa17c1d` for authorization on repeated keys and the order of deadline and review
+  checks. [Latest gate](docs/evidence/pa5/check-release.txt) passed 79 unit and 32 contract tests.
