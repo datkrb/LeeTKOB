@@ -12,9 +12,9 @@ function serviceLevel(db, now) {
       `SELECT COUNT(*) AS total,
  COALESCE(SUM(status='error' OR judged_at IS NULL OR unixepoch(judged_at,'subsec')*1000 >
  unixepoch(created_at,'subsec')*1000 + ?),0) AS misses
- FROM submission_details WHERE created_at>=? AND (judged_at IS NOT NULL OR created_at<=?)`,
+ FROM submission_details WHERE unixepoch(created_at,'subsec')*1000>=? AND (judged_at IS NOT NULL OR unixepoch(created_at,'subsec')*1000<=?)`,
     )
-    .get(targetMs, new Date(now - windowMs).toISOString(), new Date(now - targetMs).toISOString());
+    .get(targetMs, now - windowMs, now - targetMs);
   const ratio = total ? (total - misses) / total : null;
   return {
     objective,

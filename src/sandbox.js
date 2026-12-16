@@ -249,7 +249,7 @@ export function runInSandbox({
  *   wallClockMs?: number,
  *   maxOutputBytes?: number
  * }} params
- * @returns {Promise<{ status: 'accepted' | 'failed' | 'error', compileOutput: string, judgeOutput: string }>}
+ * @returns {Promise<{ status: 'accepted' | 'failed' | 'error', compileOutput: string, judgeOutput: string, cases?: Array<{name:string,verdict:string}> }>}
  */
 export async function judgeSubmissionInSandbox({
   code,
@@ -292,54 +292,44 @@ export async function judgeSubmissionInSandbox({
     return { status: 'accepted', compileOutput: '', judgeOutput: '0/0 tests passed' };
   }
 
-  for (const t of testList) {
-    const res = await runInSandbox({
+  const cases = [];
+  let firstFailure = '';
+  for (const test of testList) {
+    const result = await runInSandbox({
       code,
-      stdin: t.input,
+      stdin: test.input,
       image,
       memoryMb,
-      pidsLimit,
-      cpuLimitSec,
+      pidsLimit: pidsLimit ?? 16,
+      cpuLimitSec: cpuLimitSec ?? 1,
       wallClockMs,
       maxOutputBytes,
     });
-
-    if (res.compileError) {
-      return { status: 'failed', compileOutput: res.stderr, judgeOutput: 'Compilation Error' };
-    }
-    if (res.timedOut) {
+    if (result.compileError) {
       return {
         status: 'failed',
-        compileOutput: '',
-        judgeOutput: `Time Limit Exceeded on test ${t.name}`,
+        compileOutput: result.stderr,
+        judgeOutput: 'Compilation Error',
+        cases: testList.map((t) => ({ name: t.name, verdict: 'CE' })),
       };
     }
-    if (res.outputExceeded) {
-      return {
-        status: 'failed',
-        compileOutput: '',
-        judgeOutput: `Output Limit Exceeded on test ${t.name}`,
-      };
-    }
-    if (res.exitCode !== 0) {
-      return {
-        status: 'failed',
-        compileOutput: '',
-        judgeOutput: `Runtime Error (exit ${res.exitCode}) on test ${t.name}`,
-      };
-    }
-    if (!tokensEqual(res.stdout, t.expectedOutput)) {
-      return {
-        status: 'failed',
-        compileOutput: '',
-        judgeOutput: `Wrong Answer on test ${t.name}`,
-      };
-    }
+    const { verdict, reason } = caseVerdict(result, test.expectedOutput);
+    cases.push({ name: test.name, verdict });
+    if (reason && !firstFailure) firstFailure = reason + ' on test ' + test.name;
   }
-
   return {
-    status: 'accepted',
+    status: firstFailure ? 'failed' : 'accepted',
     compileOutput: '',
-    judgeOutput: `${testList.length}/${testList.length} tests passed`,
+    judgeOutput: firstFailure || `${testList.length}/${testList.length} tests passed`,
+    cases,
   };
+}
+
+function caseVerdict(result, expectedOutput) {
+  if (result.timedOut) return { verdict: 'TLE', reason: 'Time Limit Exceeded' };
+  if (result.outputExceeded) return { verdict: 'RE', reason: 'Output Limit Exceeded' };
+  if (result.exitCode !== 0)
+    return { verdict: 'RE', reason: `Runtime Error (exit ${result.exitCode})` };
+  if (!tokensEqual(result.stdout, expectedOutput)) return { verdict: 'WA', reason: 'Wrong Answer' };
+  return { verdict: 'AC', reason: '' };
 }

@@ -99,6 +99,11 @@ function render(data) {
 }
 
 function renderTrace({ submissionId, spans }) {
+  const trace = $('#trace');
+  const last = spans.at(-1).spanId;
+  if (trace.childElementCount && trace.dataset.latest === String(last)) return;
+  trace.dataset.latest = String(last);
+  const expanded = trace.querySelector('details')?.open;
   const start = spans[0].time;
   const length = Math.max(1, ...spans.map((s) => s.time + s.durationMs - start));
   const rows = spans.map((s) => {
@@ -120,7 +125,7 @@ function renderTrace({ submissionId, spans }) {
       formatTime(s.time),
     ];
   });
-  $('#trace').replaceChildren(
+  trace.replaceChildren(
     el('b', {}, 'Submission #' + submissionId),
     table(
       ['Span', 'Timeline', 'Duration', 'Result', 'Model usage', 'Service', 'Level', 'UTC'],
@@ -128,7 +133,7 @@ function renderTrace({ submissionId, spans }) {
     ),
     el(
       'details',
-      {},
+      { open: expanded },
       el('summary', {}, 'Structured logs'),
       el('pre', { class: 'code' }, spans.map((s) => JSON.stringify(s)).join('\n')),
     ),

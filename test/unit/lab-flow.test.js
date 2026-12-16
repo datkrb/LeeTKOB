@@ -270,3 +270,31 @@ test('publishing refuses while any queued verdict is unreviewed, then succeeds',
     await app.close();
   }
 });
+
+test('students see individual judge outcomes before publication without test content', async () => {
+  const app = await startApp();
+  try {
+    const { body: lab } = await createLab(app);
+    const { body: sub } = await app
+      .as('stu1')
+      .post(`/api/labs/${lab.id}/submissions`, { code: 'int main(){}' });
+    await runWorkerOnce(app.db, {
+      judgeCode: async () => ({
+        status: 'failed',
+        cases: [
+          { name: '01', verdict: 'AC', input: 'secret-input' },
+          { name: '02', verdict: 'WA', output: 'secret-output' },
+        ],
+      }),
+    });
+    const response = await app.as('stu1').get(`/api/submissions/${sub.id}`);
+    assert.deepEqual(response.body.cases, [
+      { name: '01', verdict: 'AC' },
+      { name: '02', verdict: 'WA' },
+    ]);
+    assert.doesNotMatch(response.text, /secret-/);
+    assert.equal(response.body.verdicts, undefined);
+  } finally {
+    await app.close();
+  }
+});

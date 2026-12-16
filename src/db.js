@@ -88,6 +88,12 @@ CREATE TABLE IF NOT EXISTS constraint_verdicts (
   in_queue INTEGER NOT NULL DEFAULT 0 CHECK (in_queue IN (0, 1)),
   UNIQUE (submission_id, constraint_id)
 );
+CREATE TABLE IF NOT EXISTS judge_cases (
+  submission_id INTEGER NOT NULL REFERENCES submissions(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  verdict TEXT NOT NULL,
+  PRIMARY KEY(submission_id,name)
+);
 CREATE TABLE IF NOT EXISTS lab_schedule (
   lab_id INTEGER PRIMARY KEY REFERENCES labs(id),
   deadline INTEGER

@@ -1,9 +1,10 @@
+import { withTransaction } from './transaction.js';
 import { span } from './ops/telemetry.js';
 // Standalone submission judging worker for LeeTKOB.
 // Polls SQLite `judge_jobs`, runs the sandbox judge, then runs hard rules + semantic model
 // for Accepted submissions and writes verdicts ONLY to the TA's review queue (never publishes).
 import { resolve } from 'node:path';
-import { clearTimeout as clearTimer, setTimeout as setTimer } from 'node:timers';
+import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { open } from './db.js';
 import { checkSubmissionConstraints } from './checker.js';
@@ -31,20 +32,17 @@ function summarizeVerdict(verdicts) {
  *   judgeCode: (args: {
  *     code: string,
  *     tests: Array<{ id: number, name: string, input: string, expectedOutput: string }>
- *   }) => Promise<{ status: 'accepted' | 'failed' | 'error', compileOutput?: string, judgeOutput?: string }>,
+ *   }) => Promise<{ status: 'accepted' | 'failed' | 'error', compileOutput?: string, judgeOutput?: string, cases?: Array<{name:string,verdict:string}> }>,
  *   callModel?: (args: { prompt: string, signal: AbortSignal }) => Promise<any>,
  *   modelOff?: boolean,
  *   timeoutMs?: number,
  *   maxUsdPerLab?: number | null,
+ *   scheduleReview?: (labId: number, review: () => Promise<any>) => Promise<any>,
  *   samplePassRate?: number,
  *   random?: () => number
  * }} deps
  */
 export async function processJob(db, job, deps) {
-  // Default 0 so the server draws the uniform 10% rounded-up sample across all lab passes.
-  const samplePassRate = deps.samplePassRate ?? 0;
-  const randomFn = deps.random ?? Math.random;
-
   try {
     const sub =
       /** @type {{ id: number, lab_id: number, student_id: number, student_name: string, created_at:string, statement: string, code: string } | undefined} */ (
@@ -96,58 +94,95 @@ export async function processJob(db, job, deps) {
     const judgeStatus = judgeResult.status;
     span(db, sub.id, 'sandbox', judgeStart, judgeStatus);
 
-    db.prepare(
-      `UPDATE submission_details
+    const saveStart = Date.now();
+    withTransaction(db, () => {
+      const record = db.prepare(
+        'INSERT INTO judge_cases(submission_id,name,verdict) VALUES(?,?,?)',
+      );
+      db.prepare('DELETE FROM judge_cases WHERE submission_id=?').run(sub.id);
+      for (const result of judgeResult.cases ?? []) record.run(sub.id, result.name, result.verdict);
+      db.prepare(
+        `UPDATE submission_details
        SET status = ?,
            compile_output = ?,
            judge_output = ?,
            judged_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
        WHERE submission_id = ?`,
-    ).run(judgeStatus, judgeResult.compileOutput ?? null, judgeResult.judgeOutput ?? null, sub.id);
+      ).run(
+        judgeStatus,
+        judgeResult.compileOutput ?? null,
+        judgeResult.judgeOutput ?? null,
+        sub.id,
+      );
 
-    // Non-accepted submissions skip constraint checks and finish cleanly
+      if (judgeStatus !== 'accepted') {
+        completeJob(db, job.id);
+        span(db, sub.id, 'store', saveStart, judgeStatus);
+      }
+    });
     if (judgeStatus !== 'accepted') {
-      completeJob(db, job.id);
-      span(db, sub.id, 'store', Date.now(), judgeStatus);
       return { submissionId: sub.id, judgeStatus, verdicts: [] };
     }
 
-    // 2. Accepted submission: hard rules first, then semantic model (under limits + budget cap)
-    const maxCap = deps.maxUsdPerLab !== undefined ? deps.maxUsdPerLab : parseMaxUsdPerLab();
-    const overBudget = isLabOverBudget(db, sub.lab_id, maxCap);
-
-    const checkRes = await checkSubmissionConstraints({
-      statement: sub.statement,
-      constraints,
-      code: sub.code,
-      studentIdentity: { studentName: sub.student_name },
-      modelOff: deps.modelOff,
-      budgetExceeded: overBudget,
-      callModel: deps.callModel,
-      timeoutMs: deps.timeoutMs,
-      onHardRules: (started) => span(db, sub.id, 'hard-rules', started),
-      onModel: (started, call) => span(db, sub.id, 'model', started, call.status, call),
+    const review = () => reviewAccepted(db, job, sub, constraints, deps);
+    return await (deps.scheduleReview ? deps.scheduleReview(sub.lab_id, review) : review());
+  } catch (err) {
+    const message = 'Judge processing failed';
+    withTransaction(db, () => {
+      span(db, job.submissionId, 'worker', Date.now(), 'error');
+      db.prepare(
+        `UPDATE submission_details
+       SET status = 'error',
+           judge_output = ?,
+           judged_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       WHERE submission_id = ?`,
+      ).run(message, job.submissionId);
+      failJob(db, job.id, message);
     });
+    throw err;
+  }
+}
 
-    const semanticIds = checkRes.verdicts
-      .filter((v) => v.reason !== 'hard-rule')
-      .map((v) => Number(v.constraint.id));
-    const singleSemanticId = semanticIds.length === 1 ? semanticIds[0] : null;
+async function reviewAccepted(db, job, sub, constraints, deps) {
+  // Default 0 so the server draws the uniform 10% rounded-up sample across all lab passes.
+  const samplePassRate = deps.samplePassRate ?? 0;
+  const randomFn = deps.random ?? Math.random;
 
-    // 3. Persist call log + idempotent constraint_verdicts atomically (never publish!)
-    const storeStart = Date.now();
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      if (checkRes.callLog) {
-        recordLlmCallLog(db, {
-          submissionId: sub.id,
-          constraintId: singleSemanticId,
-          callLog: { ...checkRes.callLog, prompt: '', responseText: null },
-        });
-      }
+  // 2. Accepted submission: hard rules first, then semantic model (under limits + budget cap)
+  const maxCap = deps.maxUsdPerLab !== undefined ? deps.maxUsdPerLab : parseMaxUsdPerLab();
+  const overBudget = isLabOverBudget(db, sub.lab_id, maxCap);
 
-      const upsertVerdict = db.prepare(
-        `INSERT INTO constraint_verdicts (
+  const checkRes = await checkSubmissionConstraints({
+    statement: sub.statement,
+    constraints,
+    code: sub.code,
+    studentIdentity: { studentName: sub.student_name, studentId: String(sub.student_id) },
+    modelOff: deps.modelOff,
+    budgetExceeded: overBudget,
+    callModel: deps.callModel,
+    timeoutMs: deps.timeoutMs,
+    onHardRules: (started) => span(db, sub.id, 'hard-rules', started),
+    onModel: (started, call) => span(db, sub.id, 'model', started, call.status, call),
+  });
+
+  const semanticIds = checkRes.verdicts
+    .filter((v) => v.reason !== 'hard-rule')
+    .map((v) => Number(v.constraint.id));
+  const singleSemanticId = semanticIds.length === 1 ? semanticIds[0] : null;
+
+  // 3. Persist call log + idempotent constraint_verdicts atomically (never publish!)
+  const storeStart = Date.now();
+  withTransaction(db, () => {
+    if (checkRes.callLog) {
+      recordLlmCallLog(db, {
+        submissionId: sub.id,
+        constraintId: singleSemanticId,
+        callLog: { ...checkRes.callLog, prompt: '', responseText: null },
+      });
+    }
+
+    const upsertVerdict = db.prepare(
+      `INSERT INTO constraint_verdicts (
            submission_id, constraint_id, verdict, evidence_json, reason, decision, in_queue
          ) VALUES (?, ?, ?, ?, ?, NULL, ?)
          ON CONFLICT(submission_id, constraint_id) DO UPDATE SET
@@ -156,51 +191,32 @@ export async function processJob(db, job, deps) {
            reason = excluded.reason,
            in_queue = excluded.in_queue
          WHERE decision IS NULL`,
+    );
+
+    for (const v of checkRes.verdicts) {
+      const inQueue =
+        v.verdict === 'violation' || v.verdict === 'unsure' || randomFn() < samplePassRate ? 1 : 0;
+      upsertVerdict.run(
+        sub.id,
+        Number(v.constraint.id),
+        v.verdict,
+        JSON.stringify(v.evidence),
+        v.reason,
+        inQueue,
       );
-
-      for (const v of checkRes.verdicts) {
-        const inQueue =
-          v.verdict === 'violation' || v.verdict === 'unsure' || randomFn() < samplePassRate
-            ? 1
-            : 0;
-        upsertVerdict.run(
-          sub.id,
-          Number(v.constraint.id),
-          v.verdict,
-          JSON.stringify(v.evidence),
-          v.reason,
-          inQueue,
-        );
-      }
-
-      const overall = summarizeVerdict(checkRes.verdicts);
-      db.prepare('UPDATE submissions SET verdict = ? WHERE id = ?').run(overall, sub.id);
-      completeJob(db, job.id);
-      span(db, sub.id, 'store', storeStart, overall);
-      db.exec('COMMIT');
-    } catch (txErr) {
-      db.exec('ROLLBACK');
-      throw txErr;
     }
 
-    return {
-      submissionId: sub.id,
-      judgeStatus,
-      verdicts: checkRes.verdicts,
-    };
-  } catch (err) {
-    const message = 'Judge processing failed';
-    span(db, job.submissionId, 'worker', Date.now(), 'error');
-    db.prepare(
-      `UPDATE submission_details
-       SET status = 'error',
-           judge_output = ?,
-           judged_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-       WHERE submission_id = ?`,
-    ).run(message, job.submissionId);
-    failJob(db, job.id, message);
-    throw err;
-  }
+    const overall = summarizeVerdict(checkRes.verdicts);
+    db.prepare('UPDATE submissions SET verdict = ? WHERE id = ?').run(overall, sub.id);
+    completeJob(db, job.id);
+    span(db, sub.id, 'store', storeStart, overall);
+  });
+
+  return {
+    submissionId: sub.id,
+    judgeStatus: 'accepted',
+    verdicts: checkRes.verdicts,
+  };
 }
 
 /**
@@ -220,65 +236,60 @@ export async function runWorkerOnce(db, deps) {
  * @param {{
  *   db: import('node:sqlite').DatabaseSync,
  *   pollMs?: number,
+ *   concurrency?: number,
  *   onError?: (err: unknown) => void
  * } & Parameters<typeof processJob>[2]} options
  */
 export function createWorkerLoop(options) {
   const pollMs = Number(options.pollMs ?? process.env.WORKER_POLL_MS ?? 500);
-  let running = false;
-  /** @type {ReturnType<typeof setTimer> | null} */
-  let timer = null;
-  /** @type {Promise<void> | null} */
-  let currentTick = null;
-
-  async function tick() {
-    if (!running) return;
+  const concurrency = Number(options.concurrency ?? process.env.JUDGE_CONCURRENCY ?? 1);
+  if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 8) {
+    throw new Error('JUDGE_CONCURRENCY must be an integer from 1 to 8');
+  }
+  // A single worker process owns recovery. Slots share the same per-lab model queue.
+  const reviews = new Map();
+  async function scheduleReview(labId, review) {
+    const previous = reviews.get(labId) ?? Promise.resolve();
+    const current = previous.then(review, review);
+    reviews.set(labId, current);
     try {
-      const processed = await runWorkerOnce(options.db, options);
-      if (!running) return;
-      // Drain immediately when a job was found; otherwise wait pollMs
-      timer = setTimer(scheduleTick, processed ? 0 : pollMs);
-    } catch (err) {
-      if (options.onError) options.onError(err);
-      else
-        console.error(
-          JSON.stringify({
-            time: Date.now(),
-            level: 'error',
-            service: 'worker',
-            event: 'tick failed',
-          }),
-        );
-      if (running) {
-        timer = setTimer(scheduleTick, pollMs);
-      }
+      return await current;
+    } finally {
+      if (reviews.get(labId) === current) reviews.delete(labId);
     }
   }
-
-  function scheduleTick() {
-    timer = null;
-    if (!running) return;
-    currentTick = tick().finally(() => {
-      currentTick = null;
-    });
+  const deps = { ...options, scheduleReview };
+  let running = false;
+  let slots = [];
+  async function runSlot() {
+    while (running) {
+      try {
+        if (await runWorkerOnce(options.db, deps)) continue;
+      } catch (err) {
+        if (options.onError) options.onError(err);
+        else
+          console.error(
+            JSON.stringify({
+              time: Date.now(),
+              level: 'error',
+              service: 'worker',
+              event: 'tick failed',
+            }),
+          );
+      }
+      if (running) await wait(pollMs);
+    }
   }
-
   return {
     start() {
       if (running) return;
-      running = true;
       requeueRunningJobs(options.db);
-      scheduleTick();
+      running = true;
+      slots = Array.from({ length: concurrency }, runSlot);
     },
     async stop() {
       running = false;
-      if (timer !== null) {
-        clearTimer(timer);
-        timer = null;
-      }
-      if (currentTick) {
-        await currentTick;
-      }
+      await Promise.all(slots);
     },
     isRunning() {
       return running;
@@ -294,20 +305,8 @@ if (isDirectRun) {
   const dbPath = process.env.DB_PATH || 'data/leetkob.db';
   // Same seed choice as the server: whichever process opens an empty database first seeds it.
   const db = open(dbPath, { seed: process.env.SEED === 'accounts' ? 'accounts' : 'demo' });
-  /** @type {Parameters<typeof processJob>[2]['judgeCode']} */
-  let judgeCode;
-  try {
-    // Dynamic import so worker integrates with src/sandbox.js once available on main.
-    const sandboxModule = './sandbox.js';
-    const sandboxMod = await import(sandboxModule);
-    judgeCode = sandboxMod.judgeSubmissionInSandbox;
-  } catch {
-    console.error('Sandbox runner (src/sandbox.js) is not available yet.');
-    db.close();
-    process.exit(1);
-  }
-
-  const loop = createWorkerLoop({ db, judgeCode });
+  const { judgeSubmissionInSandbox } = await import('./sandbox.js');
+  const loop = createWorkerLoop({ db, judgeCode: judgeSubmissionInSandbox });
   console.log(`LeeTKOB worker started (db: ${dbPath})`);
   loop.start();
 

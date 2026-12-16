@@ -5,30 +5,55 @@
 # The sandbox image is built separately: docker build -f Dockerfile.sandbox -t leetkob-sandbox .
 services:
   web:
-    build: .
+    build:
+      context: .
+      args:
+        BUILD_SHA: ${BUILD_SHA:-development}
     restart: unless-stopped
     environment:
       SEED: accounts
+      OPS_TOKEN: ${OPS_TOKEN:?supply the observer token}
+      LOAD_SEED: ${LOAD_SEED:?supply the load secret}
+      LLM_MAX_USD_PER_LAB: ${LLM_MAX_USD_PER_LAB:-1}
       TOKEN_ADMIN: ${TOKEN_ADMIN:?set TOKEN_ADMIN in .env}
-      TOKEN_TA_A: ${TOKEN_TA_A:-}
-      TOKEN_TA_B: ${TOKEN_TA_B:-}
-      TOKEN_STU1: ${TOKEN_STU1:-}
-      TOKEN_STU2: ${TOKEN_STU2:-}
-      TOKEN_STU3: ${TOKEN_STU3:-}
+      TOKEN_TA_A: ${TOKEN_TA_A:?set marking credentials}
+      TOKEN_TA_B: ${TOKEN_TA_B:?set marking credentials}
+      TOKEN_STU1: ${TOKEN_STU1:?set marking credentials}
+      TOKEN_STU2: ${TOKEN_STU2:?set marking credentials}
+      TOKEN_STU3: ${TOKEN_STU3:?set marking credentials}
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3007/version').then(r=>{if(!r.ok)process.exit(1)})",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 12
     volumes:
       - data:/data
 
   worker:
-    build: .
+    build:
+      context: .
+      args:
+        BUILD_SHA: ${BUILD_SHA:-development}
     command: ['node', 'src/worker.js']
     restart: unless-stopped
-    depends_on: [web]
+    depends_on:
+      web:
+        condition: service_healthy
     environment:
       SEED: accounts
-      SANDBOX_IMAGE: leetkob-sandbox
+      JUDGE_CONCURRENCY: ${JUDGE_CONCURRENCY:-2}
+      SANDBOX_IMAGE: ${SANDBOX_IMAGE:-leetkob-sandbox}
       LLM_PROVIDER: gemini
       LLM_MODEL: ${LLM_MODEL:-gemini-2.5-flash}
       LLM_API_KEY: ${LLM_API_KEY:?set LLM_API_KEY in .env}
+      LLM_INPUT_USD_PER_1M: ${LLM_INPUT_USD_PER_1M:-}
+      LLM_OUTPUT_USD_PER_1M: ${LLM_OUTPUT_USD_PER_1M:-}
       LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-20000}
       LLM_MAX_USD_PER_LAB: ${LLM_MAX_USD_PER_LAB:-1}
       MODEL_OFF: ${MODEL_OFF:-}

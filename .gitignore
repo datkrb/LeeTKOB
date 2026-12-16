@@ -15,3 +15,5 @@ Thumbs.db
 test-results/
 playwright-report/
 .claude/settings.local.json
+ACCESS.md
+marking.env

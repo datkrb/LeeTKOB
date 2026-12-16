@@ -3,6 +3,20 @@ import { appealForm, correctionForm, historyView, reviewForm } from './reviews.j
 
 function renderResult(d, staff, refresh) {
   const box = el('div', { class: 'result' });
+  if (d.cases.length)
+    box.append(
+      el(
+        'div',
+        { class: 'actions' },
+        d.cases.map((c) =>
+          el(
+            'span',
+            { class: 'tag ' + (c.verdict === 'AC' ? 'pass' : 'failed') },
+            c.name + ' ' + c.verdict,
+          ),
+        ),
+      ),
+    );
   if (d.compileOutput) box.append(el('pre', { class: 'code' }, d.compileOutput));
   if (d.mark != null) box.append(el('div', { class: 'mark' }, `${d.mark} / 10`));
   if (!d.counted)
