@@ -1,7 +1,7 @@
 // First guardrails for LeeTKOB PA#3: strict output schema + evidence-line check and call timeout.
 // Any invalid output, unverified evidence line, error, or timeout becomes "unsure".
 import { clearTimeout as clearTimer, setTimeout as setTimer } from 'node:timers';
-import { DEFAULT_LLM_MODEL, DEFAULT_LLM_PROVIDER } from './llm.js';
+import { modelIdentity } from './model/config.js';
 import { mapEvidenceToOriginal } from './strip.js';
 
 const VALID_VERDICTS = new Set(['pass', 'violation', 'unsure']);
@@ -238,8 +238,7 @@ export async function runModelWithLimits({
   provider,
 }) {
   const effectiveTimeoutMs = Number(timeoutMs ?? process.env.LLM_TIMEOUT_MS ?? 15000);
-  const providerName = provider || process.env.LLM_PROVIDER || DEFAULT_LLM_PROVIDER;
-  const modelName = model || process.env.LLM_MODEL || DEFAULT_LLM_MODEL;
+  const { provider: providerName, model: modelName } = modelIdentity({ provider, model });
 
   const controller = new globalThis.AbortController();
   const startedAt = Date.now();

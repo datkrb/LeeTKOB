@@ -1,7 +1,7 @@
 // Constraint review pipeline: runs deterministic hard rules first, then the model
 // (under schema/evidence/timeout limits) only for remaining semantic constraints.
 import { evaluateHardRules } from './hard-rules.js';
-import { buildSemanticPrompt, callGeminiSemanticModel } from './llm.js';
+import { buildSemanticPrompt, callSemanticModel } from './llm.js';
 import { runModelWithLimits } from './llm-limits.js';
 import { stripCppForModel } from './strip.js';
 
@@ -119,13 +119,7 @@ export async function checkSubmissionConstraints({
 
   const expectedConstraints = remainingConstraints.map(constraintKey);
   const effectiveCallModel =
-    callModel ??
-    ((args) =>
-      callGeminiSemanticModel({
-        prompt: args.prompt,
-        signal: args.signal,
-        model,
-      }));
+    callModel ?? ((args) => callSemanticModel({ ...args, model, provider }));
 
   const modelStart = Date.now();
   const result = await runModelWithLimits({

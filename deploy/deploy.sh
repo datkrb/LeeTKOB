@@ -24,11 +24,14 @@ test -f .env || die 'Supply the host configuration in .env.'
 test -f .env.marking || die 'Supply the marking credentials in .env.marking.'
 compose() { docker compose --env-file .env --env-file .env.marking "$@"; }
 
-# An isolated rehearsal may omit the provider key. Explicitly disable all model calls then.
-if [ "${MODEL_OFF:-}" = 1 ]; then export LLM_API_KEY=disabled; fi
 compose config --quiet
 export SANDBOX_IMAGE="leetkob-sandbox:$BUILD_SHA"
 docker build -q -f Dockerfile.sandbox -t "$SANDBOX_IMAGE" .
-compose up -d --build --wait
+compose build web worker
+compose run --rm --no-deps worker node --input-type=module -e '
+  import { modelConfig } from "./src/model/config.js";
+  if (process.env.MODEL_OFF !== "1") modelConfig();
+'
+compose up -d --no-build --wait
 compose ps
 echo "Deployed $BUILD_SHA"

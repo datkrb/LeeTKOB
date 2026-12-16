@@ -1,3 +1,4 @@
+import { modelConfig } from './model/config.js';
 import { withTransaction } from './transaction.js';
 import { span } from './ops/telemetry.js';
 // Standalone submission judging worker for LeeTKOB.
@@ -302,6 +303,7 @@ const isDirectRun =
   resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isDirectRun) {
+  if (process.env.MODEL_OFF !== '1') modelConfig();
   const dbPath = process.env.DB_PATH || 'data/leetkob.db';
   // Same seed choice as the server: whichever process opens an empty database first seeds it.
   const db = open(dbPath, { seed: process.env.SEED === 'accounts' ? 'accounts' : 'demo' });
