@@ -41,6 +41,8 @@ services:
       args:
         BUILD_SHA: ${BUILD_SHA:-development}
     command: ['node', 'src/worker.js']
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
     restart: unless-stopped
     depends_on:
       web:

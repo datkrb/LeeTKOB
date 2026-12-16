@@ -47,3 +47,14 @@ Only the chosen client's key goes in its HTTP headers. Set unused keys to empty 
 Both clients share the [same checks](../docs/contract/model-providers.md) and the per-lab
 budget. Each call starts only if recorded spend is below the limit. The last call may cross
 that threshold. Set a provider-side spending limit as well.
+
+## Private OpenAI-compatible endpoint on the same host
+
+The worker can reach the Docker host through `host.docker.internal`. Use a trusted local
+service listening on the Docker bridge, keep its port private and supply the API prefix
+(including its version) in `OPENAI_BASE_URL`. Use HTTPS for external providers.
+
+Supply non-secret overrides in `.env.host` and a dedicated `OPENAI_API_KEY` in
+`.env.provider` with mode 600. To remove a previous Gemini key from the worker, set
+`LLM_API_KEY=` in the override file. The deploy script loads `.env`, optional
+`.env.host`, optional `.env.provider` and `.env.marking` in that order.

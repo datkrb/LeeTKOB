@@ -21,7 +21,7 @@ function chatEndpoint(base) {
   } catch {
     throw new Error('Invalid OPENAI_BASE_URL');
   }
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  const local = ['localhost', '127.0.0.1', '[::1]', 'host.docker.internal'].includes(url.hostname);
   if (
     url.username ||
     url.password ||
@@ -29,7 +29,7 @@ function chatEndpoint(base) {
     url.hash ||
     (url.protocol !== 'https:' && !(local && url.protocol === 'http:'))
   ) {
-    throw new Error('OPENAI_BASE_URL must be a trusted HTTPS base URL or loopback endpoint');
+    throw new Error('OPENAI_BASE_URL must be a trusted HTTPS base URL or local endpoint');
   }
   url.pathname = url.pathname.replace(/\/+$/, '') + '/chat/completions';
   return url.href;

@@ -23,11 +23,10 @@ export BUILD_SHA
 test -f .env || die 'Supply the host configuration in .env.'
 test -f .env.marking || die 'Supply the marking credentials in .env.marking.'
 compose() {
-  if [ -f .env.host ]; then
-    docker compose --env-file .env --env-file .env.host --env-file .env.marking "$@"
-  else
-    docker compose --env-file .env --env-file .env.marking "$@"
-  fi
+  set -- --env-file .env.marking "$@"
+  if [ -f .env.provider ]; then set -- --env-file .env.provider "$@"; fi
+  if [ -f .env.host ]; then set -- --env-file .env.host "$@"; fi
+  docker compose --env-file .env "$@"
 }
 
 compose config --quiet
