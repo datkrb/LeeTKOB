@@ -5,7 +5,7 @@ import { listenForTest } from '../test/listen.js';
 
 test('lab forms and operations fit narrow and desktop screens', async ({ page }) => {
   const db = open(':memory:', { seed: 'accounts' });
-  const server = createApp(db, { opsToken: 'test-observer' });
+  const server = createApp(db, { opsToken: 'test-observer', publicHome: true });
   const base = await listenForTest(server);
   async function checkWidth(name) {
     for (const width of [360, 768, 1280]) {
@@ -21,10 +21,18 @@ test('lab forms and operations fit narrow and desktop screens', async ({ page })
     await expect(page.getByText('Labs', { exact: true })).toBeVisible();
   }
   try {
+    await page.goto(base + '/');
+    await expect(page).toHaveURL(base + '/app');
     await signIn('tok-ta-a');
     await page.getByText('+ New lab').click();
     await expect(page.locator('#f-title')).toBeVisible();
     await checkWidth('new lab');
+    await expect(page.getByLabel('Access token')).toBeHidden();
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page.getByLabel('Access token')).toBeVisible();
+    await expect(page.locator('#f-title')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByText('Sign in with an access token.')).toBeVisible();
     await signIn('tok-stu1');
     await page.getByText('Appeal by submission number').click();
     await expect(page.getByLabel('Submission number', { exact: true })).toBeVisible();
