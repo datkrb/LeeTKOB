@@ -51,9 +51,11 @@ $stage = (Resolve-Path -LiteralPath $stage).Path
 if ((Split-Path $stage -Parent) -ne (Resolve-Path $out).Path) { throw 'Unexpected staging path' }
 try {
     Invoke-CheckedGit clone -q --no-local --single-branch --branch $ref -- $root $stage
-    Invoke-CheckedGit -C $stage remote remove origin
+    Invoke-CheckedGit -C $stage remote set-url origin 'https://github.com/datkrb/LeeTKOB.git'
     if ((Invoke-CheckedGit -C $stage rev-parse HEAD) -ne $sha) { throw 'Wrong checkout' }
     if (!$Preview -and (Invoke-CheckedGit -C $stage rev-parse 'refs/tags/pa5^{commit}') -ne $sha) { throw 'Missing release tag' }
+    # A single-branch clone may leave a dangling remote HEAD when main was not fetched.
+    Invoke-CheckedGit -C $stage remote set-head origin --delete
     Invoke-CheckedGit -C $stage fsck --no-dangling
     Copy-Item -LiteralPath $access.FullName -Destination (Join-Path $stage 'ACCESS.md')
     [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip)
