@@ -1,0 +1,97 @@
+2026-12-16T12:06:28.6192350+07:00
+f9776aebafbff88a9d355e183ce9723dc75ed8f6 2026-12-16T12:06:17+07:00 test: reproduce premature publication and cover appeals and retries
+(node:21772) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✖ §6 Publish waits for a running constraint check after the judge returns (67.0766ms)
+✖ §6 ordinary review cannot replace a published decision (39.774ms)
+✖ §1–2 owner appeals one deduction, staff record each decision and recompute the mark (20.1981ms)
+✖ §8 submission retries preserve one queued job and reject mismatched payloads (16.196ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 0
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 271.2775
+
+✖ failing tests:
+
+test at test\contract\appeals.contract.test.js:53:1
+✖ §6 Publish waits for a running constraint check after the judge returns (67.0766ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  200 !== 409
+  
+      at TestContext.<anonymous> (file:///D:/HocTap/N4K1/webadvanced/project_web_advanced/LeeTKOB/test/contract/appeals.contract.test.js:60:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 409,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test\contract\appeals.contract.test.js:67:1
+✖ §6 ordinary review cannot replace a published decision (39.774ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  200 !== 409
+  
+      at TestContext.<anonymous> (file:///D:/HocTap/N4K1/webadvanced/project_web_advanced/LeeTKOB/test/contract/appeals.contract.test.js:75:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 409,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test\contract\appeals.contract.test.js:82:1
+✖ §1–2 owner appeals one deduction, staff record each decision and recompute the mark (20.1981ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  404 !== 409
+  
+      at TestContext.<anonymous> (file:///D:/HocTap/N4K1/webadvanced/project_web_advanced/LeeTKOB/test/contract/appeals.contract.test.js:88:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 404,
+    expected: 409,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test\contract\appeals.contract.test.js:133:1
+✖ §8 submission retries preserve one queued job and reject mismatched payloads (16.196ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   id: 2,
+  -   id: 3,
+      notice: 'Once your code is Accepted, it is checked against the lab constraints: hard rules first, then an AI model (your name and comments are removed first). A TA reviews every flagged verdict before any mark is published.',
+      status: 'queued'
+    }
+  
+      at TestContext.<anonymous> (file:///D:/HocTap/N4K1/webadvanced/project_web_advanced/LeeTKOB/test/contract/appeals.contract.test.js:142:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { id: 2, status: 'queued', notice: 'Once your code is Accepted, it is checked against the lab constraints: hard rules first, then an AI model (your name and comments are removed first). A TA reviews every flagged verdict before any mark is published.' },
+    expected: { id: 3, status: 'queued', notice: 'Once your code is Accepted, it is checked against the lab constraints: hard rules first, then an AI model (your name and comments are removed first). A TA reviews every flagged verdict before any mark is published.' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+2026-12-16T12:06:29.0393452+07:00

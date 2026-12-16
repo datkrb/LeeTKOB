@@ -1,0 +1,25 @@
+{"base":"http://web:3007","commit":"e7317f9862d28fcc1778884b487f5f149cc829bb","lab":1,"startTime":"2026-12-16T05:21:54.555Z","students":80}
+{
+  "accepted": 80,
+  "refused": {},
+  "failed": 0,
+  "dispatchMs": 22,
+  "created": 80,
+  "unique": 80,
+  "duplicates": 0,
+  "final": 80,
+  "failures": {},
+  "p50Ms": 14614,
+  "p95Ms": 26226,
+  "arrivalSpreadMs": 1830,
+  "queueDrainMs": 29309,
+  "reachedModel": 0,
+  "modelCalls": 0,
+  "costUsd": 0,
+  "statuses": {
+    "200": 30,
+    "201": 1,
+    "202": 80
+  },
+  "elapsedMs": 29978
+}

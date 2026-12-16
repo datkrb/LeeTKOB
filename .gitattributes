@@ -2,3 +2,5 @@
 # checks files out as CRLF and npm run format:check fails locally while CI passes.
 * text=auto eol=lf
 deploy/revision export-subst
+# Preserve captured test runner whitespace in raw console transcripts.
+docs/evidence/pa5/publication-*.txt -text -diff
