@@ -1,24 +1,7 @@
 // SQLite-backed FIFO submission judge queue for LeeTKOB.
 // Supports atomic job claiming across separate server and worker processes.
 
-/**
- * Runs `fn` inside a SQLite IMMEDIATE transaction (serializes writers safely under WAL).
- * @template T
- * @param {import('node:sqlite').DatabaseSync} db
- * @param {() => T} fn
- * @returns {T}
- */
-function withTransaction(db, fn) {
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const result = fn();
-    db.exec('COMMIT');
-    return result;
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
-}
+import { withTransaction } from './transaction.js';
 
 /**
  * Inserts a new student submission, its source details, and a queued judge_job atomically.
@@ -27,24 +10,54 @@ function withTransaction(db, fn) {
  * @returns {{ submissionId: number, jobId: number }}
  */
 export function enqueueSubmission(db, { labId, studentId, code }) {
+  return withTransaction(db, () => insertSubmission(db, { labId, studentId, code }));
+}
+
+function insertSubmission(db, { labId, studentId, code }) {
+  const subInfo = db
+    .prepare(
+      "INSERT INTO submissions (lab_id, student_id, verdict, decision) VALUES (?, ?, 'pass', NULL)",
+    )
+    .run(labId, studentId);
+  const submissionId = Number(subInfo.lastInsertRowid);
+
+  db.prepare(
+    "INSERT INTO submission_details (submission_id, code, status) VALUES (?, ?, 'queued')",
+  ).run(submissionId, String(code ?? ''));
+
+  const jobInfo = db
+    .prepare("INSERT INTO judge_jobs (submission_id, status, attempts) VALUES (?, 'queued', 0)")
+    .run(submissionId);
+  const jobId = Number(jobInfo.lastInsertRowid);
+
+  return { submissionId, jobId };
+}
+
+// Read publication and retry state under the same lock as the enqueue.
+export function submitOnce(db, { labId, studentId, code, key }) {
   return withTransaction(db, () => {
-    const subInfo = db
-      .prepare(
-        "INSERT INTO submissions (lab_id, student_id, verdict, decision) VALUES (?, ?, 'pass', NULL)",
-      )
-      .run(labId, studentId);
-    const submissionId = Number(subInfo.lastInsertRowid);
-
-    db.prepare(
-      "INSERT INTO submission_details (submission_id, code, status) VALUES (?, ?, 'queued')",
-    ).run(submissionId, String(code ?? ''));
-
-    const jobInfo = db
-      .prepare("INSERT INTO judge_jobs (submission_id, status, attempts) VALUES (?, 'queued', 0)")
-      .run(submissionId);
-    const jobId = Number(jobInfo.lastInsertRowid);
-
-    return { submissionId, jobId };
+    if (key) {
+      const replay = db
+        .prepare(
+          `SELECT d.submission_id, d.code FROM submission_keys k
+        JOIN submission_details d ON d.submission_id=k.submission_id
+        WHERE k.lab_id=? AND k.student_id=? AND k.request_key=?`,
+        )
+        .get(labId, studentId, key);
+      if (replay)
+        return replay.code === code
+          ? { submissionId: replay.submission_id, replay: true }
+          : { error: 'key-conflict' };
+    }
+    if (db.prepare('SELECT published_at FROM labs WHERE id=?').get(labId).published_at) {
+      return { error: 'lab-published' };
+    }
+    const { submissionId } = insertSubmission(db, { labId, studentId, code });
+    if (key)
+      db.prepare(
+        'INSERT INTO submission_keys (lab_id,student_id,request_key,submission_id) VALUES (?,?,?,?)',
+      ).run(labId, studentId, key, submissionId);
+    return { submissionId, replay: false };
   });
 }
 

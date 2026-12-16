@@ -87,6 +87,23 @@ CREATE TABLE IF NOT EXISTS constraint_verdicts (
   in_queue INTEGER NOT NULL DEFAULT 0 CHECK (in_queue IN (0, 1)),
   UNIQUE (submission_id, constraint_id)
 );
+CREATE TABLE IF NOT EXISTS submission_keys (
+  lab_id INTEGER NOT NULL REFERENCES labs(id),
+  student_id INTEGER NOT NULL REFERENCES users(id),
+  request_key TEXT NOT NULL,
+  submission_id INTEGER NOT NULL UNIQUE REFERENCES submissions(id) ON DELETE CASCADE,
+  PRIMARY KEY(lab_id,student_id,request_key)
+);
+CREATE TABLE IF NOT EXISTS appeal_events (
+  id INTEGER PRIMARY KEY,
+  verdict_id INTEGER NOT NULL REFERENCES constraint_verdicts(id),
+  actor_id INTEGER NOT NULL REFERENCES users(id),
+  state TEXT NOT NULL CHECK(state IN ('open','accepted','rejected')),
+  reason TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS appeal_history ON appeal_events(verdict_id,id);
+CREATE INDEX IF NOT EXISTS lab_submissions ON submissions(lab_id,student_id);
 CREATE TABLE IF NOT EXISTS judge_jobs (
   id INTEGER PRIMARY KEY,
   submission_id INTEGER NOT NULL UNIQUE REFERENCES submissions(id) ON DELETE CASCADE,

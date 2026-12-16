@@ -52,6 +52,7 @@ async function fixture(t) {
 
 test('§6 Publish waits for a running constraint check after the judge returns', async (t) => {
   const { ta, work, publish, review, path } = await fixture(t);
+  /** @type {Awaited<ReturnType<typeof publish>>} */
   let response;
   await work(async () => {
     response = await publish();

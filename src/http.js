@@ -14,6 +14,10 @@ const TITLES = {
   'not-found': 'Not found',
   'invalid-body': 'Invalid request',
   'reviews-pending': 'Reviews pending',
+  'lab-published': 'Lab published',
+  'key-conflict': 'Idempotency key conflict',
+  'not-published': 'Marks not published',
+  'appeal-conflict': 'Appeal conflict',
   internal: 'Internal error',
 };
 
