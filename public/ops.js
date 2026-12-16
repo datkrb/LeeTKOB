@@ -68,7 +68,7 @@ function render(data) {
     metric(
       'Queue depth',
       queue.depth,
-      `${queue.running} running · oldest ${Math.round(queue.oldestMs / 1000)}s`,
+      `${queue.running - queue.reviewing} judging · ${queue.reviewing} reviewing · oldest ${Math.round(queue.oldestMs / 1000)}s`,
     ),
     metric('Mean judge time', ms(judge.meanMs), `${judge.results} runs · max ${ms(judge.maxMs)}`),
     metric(

@@ -84,7 +84,7 @@ function validateLab(b) {
 
 /**
  * @param {any} db
- * @param {{ sampleRng?: () => number, samplePassRate?: number,opsToken?:string,commit?:string }} [options]
+ * @param {{ sampleRng?: () => number, samplePassRate?: number,opsToken?:string,commit?:string,publicHome?:boolean }} [options]
  */
 export function createApp(db, options = {}) {
   const opsToken = options.opsToken ?? process.env.OPS_TOKEN;
@@ -145,6 +145,10 @@ export function createApp(db, options = {}) {
     const url = new URL(req.url, 'http://x');
     const p = url.pathname.split('/').filter(Boolean);
 
+    if (options.publicHome && req.method === 'GET' && url.pathname === '/') {
+      res.writeHead(302, { location: '/app', 'cache-control': 'no-store' });
+      return res.end();
+    }
     const asset = assets.get(url.pathname);
     res.setHeader('cache-control', 'no-store');
     if (req.method === 'GET' && url.pathname === '/favicon.ico') {

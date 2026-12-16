@@ -1,0 +1,17 @@
+2026-12-16T12:08:25.6341857+07:00
+41569a5295ea0aa1bd05e9c37f70c241e6e336d5 2026-12-16T12:08:20+07:00 fix: serialize publication with judging and preserve appeal decisions
+(node:23580) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ §6 Publish waits for a running constraint check after the judge returns (117.0408ms)
+✔ §6 ordinary review cannot replace a published decision (45.6094ms)
+✔ §1–2 owner appeals one deduction, staff record each decision and recompute the mark (42.8847ms)
+✔ §8 submission retries preserve one queued job and reject mismatched payloads (17.6483ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 405.7599
+2026-12-16T12:08:26.2221390+07:00

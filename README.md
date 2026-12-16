@@ -1,4 +1,6 @@
-# LeeTKOB — harness and quality gate
+# LeeTKOB — C++ lab grading and review
+
+[PA5 public walkthrough](PA5.md) · [Hướng dẫn PA5 từ A đến Z](PA5_GUIDE.md) · [Assessment](SELF_ASSESSMENT_REPORT.md)
 
 CSC13114 Advanced Web Application Development · HK1 2026–2027 · team
 23120225 (Trần Gia Cường) · 23120226 (Nguyễn Ngọc Đại) · 23120229 (Nguyễn Hà Đạt).
@@ -45,25 +47,16 @@ pass; administrators cannot bypass it.
 Windows: `.gitattributes` checks files out with LF, so `format:check` passes on a fresh clone. A
 clone made before that commit needs `git rm --cached -r . && git reset --hard` once.
 
-`npm start` serves the slice on http://localhost:3007 with an in-memory database that resets on
-every start. The seeded tokens (`tok-admin`, `tok-ta-a`, …) are demo values printed at start-up,
-not secrets.
+`npm start` serves http://localhost:3007/app using file-backed SQLite by default.
+Use `DB_PATH=:memory:` for isolated web fixtures only. Start a worker against the same
+file for sandbox judging. See [PA5](PA5.md) and the [deployment guide](deploy/README.md).
 
 ## Secrets and the model
 
-- `.env` is git-ignored. [`.env.example`](.env.example) lists every variable, without values.
-  Today the server reads only `PORT`.
-- **Model: Google Gemini, `gemini-3.5-flash-lite` (code default `gemini-2.5-flash`), free tier.**
-  The team's API key belongs to a Google AI Studio project **with no billing account attached**,
-  so it cannot incur any charge: the spending cap is **0 USD**. Requests over the free-tier rate
-  limits are refused by Google, not billed. The key lives only in each member's local `.env`
-  (`LLM_API_KEY`), never in the repository, a prompt or CI.
-- **What one lab costs:** **0 USD** billed on the free tier. At paid reference rates (`$0.30/1M`
-  input, `$2.50/1M` output) measured from [`eval-runs/dev-run/call-log.jsonl`](eval-runs/dev-run/call-log.jsonl)
-  (avg 883 prompt + 77 output tokens/call = `$0.000458`/call), **one lab of 80 submissions costs
-  `$0.0366`** (~`$0.037`). See [`PA3.md`](PA3.md#cost-of-one-lab) for the full arithmetic. The
-  worker stops calling the model for a lab once its logged spend reaches `LLM_MAX_USD_PER_LAB`
-  (semantic verdicts then become `unsure`).
+- [Environment variables](.env.example) select Gemini or an OpenAI-compatible provider.
+  [Provider setup](deploy/providers.md) explains model selection, credentials and cost
+  accounting. The previous Gemini estimate is in [PA3](PA3.md#cost-of-one-lab).
+  See the [PA5 measurements](load/RESULT.md) for the running system.
 - The assistant's permissions (allowed / ask first / never) are in
   [`docs/permissions.md`](docs/permissions.md) and enforced for Claude Code by
   [`.claude/settings.json`](.claude/settings.json). Rules for the assistant: [`AGENTS.md`](AGENTS.md).

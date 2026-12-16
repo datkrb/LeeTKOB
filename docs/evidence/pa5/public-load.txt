@@ -1,0 +1,25 @@
+{"base":"https://3.106.166.85.sslip.io","commit":"351fb706f6dbd99edfee51cd7ed60b5d488267f9","lab":3,"startTime":"2026-12-16T06:16:53.171Z","students":80}
+{
+  "accepted": 80,
+  "refused": {},
+  "failed": 0,
+  "dispatchMs": 33,
+  "created": 80,
+  "unique": 80,
+  "duplicates": 0,
+  "final": 80,
+  "failures": {},
+  "p50Ms": 51487,
+  "p95Ms": 92366,
+  "arrivalSpreadMs": 1289,
+  "queueDrainMs": 94941,
+  "reachedModel": 71,
+  "modelCalls": 71,
+  "costUsd": 0.0505078,
+  "statuses": {
+    "200": 66,
+    "201": 1,
+    "202": 80
+  },
+  "elapsedMs": 96026
+}

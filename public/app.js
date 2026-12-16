@@ -1,7 +1,7 @@
 import { el, api } from './ui.js';
 import { newLabPage } from './new-lab.js';
 import { labPage } from './lab.js';
-import { reviewPage, appealsPage } from './reviews.js';
+import { reviewPage, appealsPage, appealByNumber } from './reviews.js';
 const $ = (s) => document.querySelector(s);
 const main = $('#main');
 const statusEl = $('#status');
@@ -22,21 +22,34 @@ $('#login').addEventListener('submit', (e) => {
   route();
 });
 
+function session(user) {
+  me = user;
+  $('#login').hidden = Boolean(user);
+  $('#logout').hidden = !user;
+  $('#who').textContent = user ? `${user.name} (${user.role})` : '';
+  $('#token').value = '';
+}
+function signOut() {
+  token = '';
+  globalThis.sessionStorage.removeItem('leetkob-token');
+  session(null);
+  globalThis.history.replaceState(null, '', '#/');
+  route();
+  $('#token').focus();
+}
+$('#logout').addEventListener('click', signOut);
 globalThis.addEventListener('hashchange', route);
 
 async function route() {
   const seq = ++routeSeq;
   dispose();
   dispose = () => {};
-  $('#who').textContent = '';
   main.replaceChildren();
   if (!token) return status('Sign in with an access token.');
   try {
     const list = await api('GET', '/api/labs');
     if (seq !== routeSeq) return;
-    me = list.me;
-    $('#who').textContent = `${me.name} (${me.role})`;
-    $('#token').value = '';
+    session(list.me);
     const active = () => seq === routeSeq;
     const [, kind, id, sub] = globalThis.location.hash.split('/');
     if (kind === 'lab' && id) {
@@ -50,6 +63,7 @@ async function route() {
     return homePage(list.items);
   } catch (e) {
     if (seq !== routeSeq) return;
+    if (e.res?.status === 401) signOut();
     status(e.res?.status === 401 ? 'That token is not valid.' : String(e.message), true);
   }
 }
@@ -100,6 +114,7 @@ function homePage(items) {
           ),
     ),
   );
+  if (me.role === 'student') main.append(appealByNumber());
 }
 
 route();

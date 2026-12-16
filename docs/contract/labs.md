@@ -104,3 +104,19 @@ source and review audit on submission detail.
 to read a `cases` list of test names and verdict codes immediately after judging.
 Compilation failures apply to the whole submission. Historical jobs without case data
 return an empty list. Test input, expected output and actual output stay private.
+
+## 9. Judge and review scheduling
+
+When a sandbox result is ready, another submission can use the sandbox slot immediately
+while an accepted submission waits for semantic review. The durable job stays running
+until the verdicts commit. The worker limits pending reviews, serializes model spending
+within each lab, and waits for dispatched reviews on graceful shutdown. The trace includes
+`review.wait` between sandbox and hard rules. Operations shows how many running jobs are
+already past the judge. Pending reviews still prevent Publish.
+
+## 10. Web entry and sessions
+
+The accounts deployment redirects GET / to /app. The development demo keeps its original
+review fixture at /. A signed-in user sees their identity and a Sign out control.
+Signing out clears this tab's token, cancels polling and removes private results.
+An expired session returns to the sign-in form.

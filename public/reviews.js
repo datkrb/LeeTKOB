@@ -33,10 +33,12 @@ function actionForm(path, fields, actions, payload, refresh) {
     const buttons = form.querySelectorAll('button');
     buttons.forEach((b) => (b.disabled = true));
     try {
-      await api('POST', path, payload(event.submitter.value));
+      const endpoint = typeof path === 'function' ? path() : path;
+      await api('POST', endpoint, payload(event.submitter.value));
       await refresh();
     } catch (err) {
-      notice.textContent = err.message;
+      const slug = err.json?.type?.split('/').pop();
+      notice.textContent = slug ? `${err.res.status} ${slug} · ${err.message}` : err.message;
     } finally {
       buttons.forEach((b) => (b.disabled = false));
     }
@@ -82,6 +84,57 @@ export function reviewForm(v, refresh) {
       line: line.value ? Number(line.value) : undefined,
     }),
     refresh,
+  );
+}
+
+export function appealByNumber() {
+  const number = el('input', {
+    type: 'text',
+    inputmode: 'numeric',
+    required: true,
+    pattern: '[1-9][0-9]{0,15}',
+    maxlength: 16,
+  });
+  const code = el('input', {
+    type: 'text',
+    placeholder: 'C1',
+    required: true,
+    pattern: '[cC][1-9][0-9]*',
+    maxlength: 8,
+  });
+  const reason = reasonField('Appeal reason');
+  const confirmation = el('p', { role: 'status' });
+  let reference;
+  const form = actionForm(
+    () => {
+      confirmation.textContent = '';
+      reference = { id: number.value, constraint: code.value.toUpperCase() };
+      return '/api/submissions/' + reference.id + '/appeals';
+    },
+    [
+      el('label', {}, 'Submission number', number),
+      el('label', {}, 'Constraint code', code),
+      el('label', {}, 'Appeal reason', reason),
+    ],
+    [['Submit appeal', 'file']],
+    () => ({ constraint: reference.constraint, reason: reason.value }),
+    () => {
+      form.reset();
+      confirmation.textContent =
+        'Appeal opened for submission #' + reference.id + ' · ' + reference.constraint + '.';
+    },
+  );
+  return el(
+    'details',
+    { class: 'card lookup' },
+    el('summary', {}, 'Appeal by submission number'),
+    el(
+      'p',
+      { class: 'muted' },
+      'Use the number on your submission and the code of a published deduction. You can appeal each deduction once, within seven days of publication.',
+    ),
+    form,
+    confirmation,
   );
 }
 

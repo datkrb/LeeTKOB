@@ -208,8 +208,8 @@ export async function labPage(id, main, status, me, active) {
         el('li', {}, el('b', {}, c.code), ` (${c.kind}, −${c.deduction}) `, c.text),
       ),
     ),
-    lab.staff ? el('p', { class: 'muted' }, `${lab.tests.length} tests`) : null,
   );
+  if (lab.staff) main.append(el('p', { class: 'muted' }, `${lab.tests.length} tests`));
 
   if (me.role === 'student' && !lab.publishedAt && (!lab.deadline || Date.now() < lab.deadline)) {
     const code = el('textarea', {

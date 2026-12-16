@@ -13,6 +13,7 @@ const TITLES = {
   unauthenticated: 'Unauthenticated',
   forbidden: 'Forbidden',
   'not-found': 'Not found',
+  'lab-open': 'Lab open',
   'reviews-pending': 'Reviews pending',
   internal: 'Internal error',
 };
@@ -155,6 +156,36 @@ test('§4.3 once every pending submission has a decision, the TA can publish', a
 });
 
 // ---- §4.4 idempotency ------------------------------------------------------------------
+
+test('§4.4 Publish ignores Idempotency-Key and still checks the caller on every retry', async () => {
+  const headers = { authorization: 'Bearer tok-ta-b', 'idempotency-key': 'one' };
+  const first = await publishWith(headers);
+  assert.equal(first.status, 200);
+  assertProblem(
+    await publishWith({ ...headers, authorization: 'Bearer tok-stu3' }),
+    403,
+    'forbidden',
+  );
+  for (const key of ['one', 'two']) {
+    const retry = await publishWith({ ...headers, 'idempotency-key': key });
+    assert.equal(retry.status, 200);
+    assert.deepEqual(retry.body, first.body);
+  }
+  assert.equal(app.publishedAt(2), first.body.publishedAt);
+});
+
+test('§9 scheduled labs: ownership precedes the deadline and early Publish leaves the lab unchanged', async () => {
+  app.db.prepare('INSERT INTO lab_schedule(lab_id, deadline) VALUES(1, ?)').run(Date.now() + 60000);
+  assertProblem(await publish('ta_b', 1), 404, 'not-found');
+  assertProblem(await publish('stu1', 1), 403, 'forbidden');
+  const early = await publish('ta_a', 1);
+  assertProblem(early, 409, 'lab-open');
+  assert.equal(early.body.pending, undefined);
+  assert.equal(app.publishedAt(1), null);
+  app.db.prepare('UPDATE lab_schedule SET deadline=? WHERE lab_id=1').run(Date.now() - 1);
+  assertProblem(await publish('ta_a', 1), 409, 'reviews-pending');
+  assert.equal(app.publishedAt(1), null);
+});
 
 test('§4.4 publishing again returns 200 with the same publishedAt and does not move the time', async () => {
   const first = await publish('ta_b', 2);

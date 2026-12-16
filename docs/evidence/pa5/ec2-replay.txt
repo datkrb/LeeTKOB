@@ -1,0 +1,30 @@
+Controlled simulation. Replayed lab 3 timing and usage with local responses. No provider network.
+2026-12-16T06:23:28Z
+{"base":"http://web:3007","commit":"05d4adba26f7ecf6acb47e39be47bb0dee3f448e","lab":1,"startTime":"2026-12-16T06:23:31.531Z","students":80}
+{
+  "accepted": 80,
+  "refused": {},
+  "failed": 0,
+  "dispatchMs": 32,
+  "created": 80,
+  "unique": 80,
+  "duplicates": 0,
+  "final": 80,
+  "failures": {},
+  "p50Ms": 11073,
+  "p95Ms": 20498,
+  "arrivalSpreadMs": 1018,
+  "queueDrainMs": 92840,
+  "reachedModel": 71,
+  "modelCalls": 71,
+  "costUsd": 0.0505078,
+  "statuses": {
+    "200": 94,
+    "201": 1,
+    "202": 80
+  },
+  "elapsedMs": 93655
+}
+[{"reason":"budget_exceeded","n":9},{"reason":"hard-rule","n":80},{"reason":"model","n":71}]
+[{"status":"ok","n":71}]
+2026-12-16T06:25:05Z

@@ -1,3 +1,4 @@
+import { listenForTest } from '../listen.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { open } from '../../src/db.js';
@@ -12,9 +13,8 @@ import { createSeededRng, selectPassSample, ensureLabPassSample } from '../../sr
  * @param {number} seed
  */
 async function startSeededApp(db, seed) {
-  const server = createApp(db, { sampleRng: createSeededRng(seed) }).listen(0);
-  await new Promise((r) => server.once('listening', r));
-  const base = `http://localhost:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}`;
+  const server = createApp(db, { sampleRng: createSeededRng(seed) });
+  const base = await listenForTest(server);
   const req = async (method, path, user, body) => {
     const headers = user ? { authorization: `Bearer tok-${user.replace('_', '-')}` } : {};
     if (body !== undefined) headers['content-type'] = 'application/json';

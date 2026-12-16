@@ -81,6 +81,7 @@ export function snapshot(db, now = Date.now()) {
     .prepare(
       `SELECT COUNT(*) FILTER(WHERE j.status='queued') AS depth,
  COUNT(*) FILTER(WHERE j.status='running') AS running,
+ COUNT(*) FILTER(WHERE j.status='running' AND d.status='accepted') AS reviewing,
  MIN(d.created_at) FILTER(WHERE j.status='queued') AS oldest
  FROM judge_jobs j JOIN submission_details d ON d.submission_id=j.submission_id`,
     )

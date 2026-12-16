@@ -1,43 +1,63 @@
-# Deploying LeeTKOB
+# Deploy and recover LeeTKOB
 
-One Linux VM (Ubuntu 22.04/24.04, 2 GB RAM is enough) with a public IP and ports 80 and 443
-open. Everything runs in Docker: `web`, `worker`, `caddy` from `docker-compose.yml`, and one
-short-lived `leetkob-sandbox` container per test run.
+Use Linux with Docker Engine and Compose, one web process and one worker process.
+The only public listeners are Caddy on TCP 80/443. Point a DNS name at the public address
+before starting Caddy. Keep that address stable throughout marking.
 
-## Once
+## Configuration
 
-```bash
-curl -fsSL https://get.docker.com | sh
-git clone https://github.com/datkrb/LeeTKOB.git && cd LeeTKOB
-cp deploy/env.example .env && nano .env   # fill in, never commit
+| Environment | Configuration |
+| --- | --- |
+| Local development | Node 22.13+, SQLite at `data/leetkob.db`. Set process variables or pass a private `--env-file`. See [names](../.env.example). |
+| CI | Test doubles for model calls in unit, contract and browser tests. The separate eval job uses its own project secret. |
+| VM | A private `.env` from [env.example](env.example), optional `.env.host` overrides and optional `.env.provider` for a dedicated key. Choose the [semantic provider](providers.md) and set both rates and the cap. |
+| Marking | Run `node deploy/create-access.mjs` once in a private checkout. Transfer only `.env.marking` to the VM and keep `ACCESS.md` for the private submission. Use mode 600. The server reconciles existing accounts when it starts. |
+
+Keep secrets outside the Docker build and Git. Set `COMPOSE_PROJECT_NAME=leetkob-pa5`
+for every PA5 release directory. The VM uses a dedicated data volume. Keep one worker
+process with `JUDGE_CONCURRENCY=2`. It runs sandboxes concurrently and serializes model
+spend per lab. The worker alone gets the provider configuration and the host Docker socket.
+The sandbox receives neither. Do not expose the database or the model service publicly.
+
+## Deploy a release
+
+In the release checkout with the above configuration, once the requested tag is available, run
+
+```sh
+sh deploy/deploy.sh pa5
 ```
 
-`.env` on the VM holds:
+For a reviewed local commit, export an archive without Git credentials or untracked files
 
-| Variable | Value |
-|---|---|
-| `DOMAIN` | a name pointing at the VM; without one, `<ip>.sslip.io` (e.g. `34.1.2.3.sslip.io`) |
-| `LLM_API_KEY` | the team's Gemini key, from a project with a spending cap (README) |
-| `LLM_MAX_USD_PER_LAB` | the app's own cap per lab (default 1) |
-| `TOKEN_ADMIN` | a long random string (`openssl rand -hex 24`): the admin token is not public |
-| `TOKEN_TA_A` … `TOKEN_STU3` | optional; empty keeps the demo tokens listed in PA3.md |
-
-## Every deploy
-
-```bash
-sh deploy/deploy.sh
+```sh
+git archive --format=tar.gz -o release.tar.gz HEAD
 ```
 
-It pulls `main` (or the tag given as `$1`), builds the sandbox image and the app, and restarts
-the stack. The database lives in the `data` volume and survives restarts.
+Transfer it over SSH. Extract into a new private directory on the host, link the host's
+environment files there and run `sh deploy/deploy.sh --snapshot`. The archive contains the
+Git commit in `deploy/revision` through export substitution. A plain file copy has no stamp
+and is rejected. Add `--prepare` after the ref or snapshot flag to start web and worker
+while leaving the public proxy unchanged. Run preparation on a separate Compose project
+when the existing web service must stay unaffected.
 
-## Check
+The script validates Compose and the selected provider, builds the matching sandbox and both
+application images, and waits for the services. Inspect the full SHA with
+`curl -fsS https://3.106.166.85.sslip.io/version` and compare against `git rev-parse HEAD`.
+Check [the app](https://3.106.166.85.sslip.io/app), [operations](https://3.106.166.85.sslip.io/ops)
+and a test submission. Avoid printing expanded Compose configuration.
 
-```bash
-docker compose ps                    # web, worker, caddy: running
-docker compose logs -f worker        # one line per judged job
-curl -s https://$DOMAIN/api/labs     # 401 problem+json: the server answers
-```
+## Rollback
 
-The worker's model key is visible only to the worker container (`docker compose config` shows
-where each variable goes). The sandbox containers get no environment, no mount and no network.
+Wait for active jobs to finish and take an SQLite online backup before a risky upgrade.
+Keep the previous release directory, the matching private configuration and the Compose
+project name. In that directory, run `sh deploy/deploy.sh --snapshot` again, or run
+`sh deploy/deploy.sh <previous-PA5-SHA>` in a checkout with the commit available.
+Verify the previous SHA, access, queue and a known lab. Never remove the data volume.
+
+For the initial PA4 cutover the original stack and data volume are separate. To return to it,
+stop the PA5 proxy, set the current DNS name in the old deployment and recreate its proxy
+with `docker compose up -d --no-deps caddy` from the old checkout. Confirm the HTTPS app
+and the previous lab. PA4 has no PA5 version endpoint or appeal support. Keep PA5 data
+intact for a return to service. A rollback to PA4 does not meet the PA5 marking requirement.
+The [local upgrade and rollback check](../docs/evidence/pa5/rollback.txt) used the same
+volume across versions to exercise compatibility with legacy labs.

@@ -1,3 +1,5 @@
+import { createReviewQueue } from './review-queue.js';
+import { modelConfig } from './model/config.js';
 import { withTransaction } from './transaction.js';
 import { span } from './ops/telemetry.js';
 // Standalone submission judging worker for LeeTKOB.
@@ -124,7 +126,11 @@ export async function processJob(db, job, deps) {
       return { submissionId: sub.id, judgeStatus, verdicts: [] };
     }
 
-    const review = () => reviewAccepted(db, job, sub, constraints, deps);
+    const waitingSince = Date.now();
+    const review = () => {
+      span(db, sub.id, 'review.wait', waitingSince);
+      return reviewAccepted(db, job, sub, constraints, deps);
+    };
     return await (deps.scheduleReview ? deps.scheduleReview(sub.lab_id, review) : review());
   } catch (err) {
     const message = 'Judge processing failed';
@@ -246,36 +252,62 @@ export function createWorkerLoop(options) {
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 8) {
     throw new Error('JUDGE_CONCURRENCY must be an integer from 1 to 8');
   }
-  // A single worker process owns recovery. Slots share the same per-lab model queue.
-  const reviews = new Map();
-  async function scheduleReview(labId, review) {
-    const previous = reviews.get(labId) ?? Promise.resolve();
-    const current = previous.then(review, review);
-    reviews.set(labId, current);
-    try {
-      return await current;
-    } finally {
-      if (reviews.get(labId) === current) reviews.delete(labId);
-    }
-  }
-  const deps = { ...options, scheduleReview };
+  const enqueueReview = createReviewQueue(concurrency);
+  // Include both stages in the bound. Leave excess work in the durable FIFO.
+  const maxInFlight = 80;
+  const inFlight = new Set();
   let running = false;
   let slots = [];
+
+  function reportError(err) {
+    if (options.onError) options.onError(err);
+    else
+      console.error(
+        JSON.stringify({
+          time: Date.now(),
+          level: 'error',
+          service: 'worker',
+          event: 'tick failed',
+        }),
+      );
+  }
+
+  // A slot owns the job up to the review handoff. Keep tracking the full promise
+  // for exceptions, graceful shutdown and the bound on outstanding submissions.
+  function launch(job) {
+    return new Promise((resolve) => {
+      function releaseSlot() {
+        resolve(undefined);
+      }
+      const scheduleReview = (labId, review) => {
+        const result = enqueueReview(labId, review);
+        releaseSlot();
+        return result;
+      };
+      const task = processJob(options.db, job, { ...options, scheduleReview })
+        .catch(reportError)
+        .finally(() => {
+          inFlight.delete(task);
+          releaseSlot();
+        });
+      inFlight.add(task);
+    });
+  }
+
   async function runSlot() {
     while (running) {
       try {
-        if (await runWorkerOnce(options.db, deps)) continue;
+        if (inFlight.size >= maxInFlight) {
+          await Promise.race(inFlight);
+          continue;
+        }
+        const job = claimNextJob(options.db);
+        if (job) {
+          await launch(job);
+          continue;
+        }
       } catch (err) {
-        if (options.onError) options.onError(err);
-        else
-          console.error(
-            JSON.stringify({
-              time: Date.now(),
-              level: 'error',
-              service: 'worker',
-              event: 'tick failed',
-            }),
-          );
+        reportError(err);
       }
       if (running) await wait(pollMs);
     }
@@ -290,6 +322,7 @@ export function createWorkerLoop(options) {
     async stop() {
       running = false;
       await Promise.all(slots);
+      await Promise.all(inFlight);
     },
     isRunning() {
       return running;
@@ -302,6 +335,7 @@ const isDirectRun =
   resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isDirectRun) {
+  if (process.env.MODEL_OFF !== '1') modelConfig();
   const dbPath = process.env.DB_PATH || 'data/leetkob.db';
   // Same seed choice as the server: whichever process opens an empty database first seeds it.
   const db = open(dbPath, { seed: process.env.SEED === 'accounts' ? 'accounts' : 'demo' });
