@@ -1,3 +1,4 @@
+import { span } from './ops/telemetry.js';
 // Standalone submission judging worker for LeeTKOB.
 // Polls SQLite `judge_jobs`, runs the sandbox judge, then runs hard rules + semantic model
 // for Accepted submissions and writes verdicts ONLY to the TA's review queue (never publishes).
@@ -46,10 +47,10 @@ export async function processJob(db, job, deps) {
 
   try {
     const sub =
-      /** @type {{ id: number, lab_id: number, student_id: number, student_name: string, statement: string, code: string } | undefined} */ (
+      /** @type {{ id: number, lab_id: number, student_id: number, student_name: string, created_at:string, statement: string, code: string } | undefined} */ (
         db
           .prepare(
-            `SELECT s.id, s.lab_id, s.student_id, u.name AS student_name, l.statement, d.code
+            `SELECT s.id, s.lab_id, s.student_id, u.name AS student_name, l.statement, d.code,d.created_at
            FROM submissions s
            JOIN users u ON u.id = s.student_id
            JOIN labs l ON l.id = s.lab_id
@@ -64,6 +65,7 @@ export async function processJob(db, job, deps) {
       return null;
     }
 
+    span(db, sub.id, 'queue', Date.parse(sub.created_at));
     const rawTests =
       /** @type {Array<{ id: number, name: string, input: string, expected_output: string }>} */ (
         db
@@ -89,21 +91,24 @@ export async function processJob(db, job, deps) {
       );
 
     // 1. Judge C++ code in sandbox outside any DB write transaction
+    const judgeStart = Date.now();
     const judgeResult = await deps.judgeCode({ code: sub.code, tests });
     const judgeStatus = judgeResult.status;
+    span(db, sub.id, 'sandbox', judgeStart, judgeStatus);
 
     db.prepare(
       `UPDATE submission_details
        SET status = ?,
            compile_output = ?,
            judge_output = ?,
-           judged_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+           judged_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
        WHERE submission_id = ?`,
     ).run(judgeStatus, judgeResult.compileOutput ?? null, judgeResult.judgeOutput ?? null, sub.id);
 
     // Non-accepted submissions skip constraint checks and finish cleanly
     if (judgeStatus !== 'accepted') {
       completeJob(db, job.id);
+      span(db, sub.id, 'store', Date.now(), judgeStatus);
       return { submissionId: sub.id, judgeStatus, verdicts: [] };
     }
 
@@ -120,6 +125,8 @@ export async function processJob(db, job, deps) {
       budgetExceeded: overBudget,
       callModel: deps.callModel,
       timeoutMs: deps.timeoutMs,
+      onHardRules: (started) => span(db, sub.id, 'hard-rules', started),
+      onModel: (started, call) => span(db, sub.id, 'model', started, call.status, call),
     });
 
     const semanticIds = checkRes.verdicts
@@ -128,13 +135,14 @@ export async function processJob(db, job, deps) {
     const singleSemanticId = semanticIds.length === 1 ? semanticIds[0] : null;
 
     // 3. Persist call log + idempotent constraint_verdicts atomically (never publish!)
+    const storeStart = Date.now();
     db.exec('BEGIN IMMEDIATE');
     try {
       if (checkRes.callLog) {
         recordLlmCallLog(db, {
           submissionId: sub.id,
           constraintId: singleSemanticId,
-          callLog: checkRes.callLog,
+          callLog: { ...checkRes.callLog, prompt: '', responseText: null },
         });
       }
 
@@ -168,6 +176,7 @@ export async function processJob(db, job, deps) {
       const overall = summarizeVerdict(checkRes.verdicts);
       db.prepare('UPDATE submissions SET verdict = ? WHERE id = ?').run(overall, sub.id);
       completeJob(db, job.id);
+      span(db, sub.id, 'store', storeStart, overall);
       db.exec('COMMIT');
     } catch (txErr) {
       db.exec('ROLLBACK');
@@ -180,12 +189,13 @@ export async function processJob(db, job, deps) {
       verdicts: checkRes.verdicts,
     };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = 'Judge processing failed';
+    span(db, job.submissionId, 'worker', Date.now(), 'error');
     db.prepare(
       `UPDATE submission_details
        SET status = 'error',
            judge_output = ?,
-           judged_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+           judged_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
        WHERE submission_id = ?`,
     ).run(message, job.submissionId);
     failJob(db, job.id, message);
@@ -230,7 +240,15 @@ export function createWorkerLoop(options) {
       timer = setTimer(scheduleTick, processed ? 0 : pollMs);
     } catch (err) {
       if (options.onError) options.onError(err);
-      else console.error('worker tick error:', err);
+      else
+        console.error(
+          JSON.stringify({
+            time: Date.now(),
+            level: 'error',
+            service: 'worker',
+            event: 'tick failed',
+          }),
+        );
       if (running) {
         timer = setTimer(scheduleTick, pollMs);
       }

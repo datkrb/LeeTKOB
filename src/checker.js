@@ -40,6 +40,8 @@ function constraintKey(c) {
  *     costUsd?: number
  *   }>,
  *   timeoutMs?: number,
+ *   onHardRules?: (started: number) => void,
+ *   onModel?: (started: number,log: {status: string}) => void,
  *   model?: string,
  *   provider?: string
  * }} params
@@ -53,10 +55,14 @@ export async function checkSubmissionConstraints({
   budgetExceeded = false,
   callModel,
   timeoutMs,
+  onHardRules,
+  onModel,
   model,
   provider,
 }) {
+  const rulesStart = Date.now();
   const { hardVerdicts, remainingConstraints } = evaluateHardRules(code, constraints);
+  onHardRules?.(rulesStart);
 
   /** @type {Map<string, { constraint: T, code: string, verdict: 'pass' | 'violation' | 'unsure', evidence: Array<{ line: number, text: string }>, reason: string }>} */
   const byKey = new Map();
@@ -121,6 +127,7 @@ export async function checkSubmissionConstraints({
         model,
       }));
 
+  const modelStart = Date.now();
   const result = await runModelWithLimits({
     prompt,
     expectedConstraints,
@@ -132,6 +139,7 @@ export async function checkSubmissionConstraints({
     provider,
   });
 
+  onModel?.(modelStart, result.callLog);
   /** @type {Map<string, T>} */
   const constraintByKey = new Map(remainingConstraints.map((c) => [constraintKey(c), c]));
   for (const v of result.verdicts) {

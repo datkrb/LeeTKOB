@@ -52,6 +52,12 @@ export async function runDatasetChecker(options) {
   let pairCount = 0;
   let modelCallCount = 0;
 
+  /** @param {string} solution @param {NonNullable<Awaited<ReturnType<typeof checkSubmissionConstraints>>['callLog']>} call */
+  function recordCall(solution, call) {
+    modelCallCount++;
+    callLogLines.push(JSON.stringify({ solution, ...call }));
+  }
+
   for (const problemId of problemIds) {
     const probDir = join(problemsRoot, problemId);
     const statement = readFileSync(join(probDir, 'statement.md'), 'utf8');
@@ -72,16 +78,24 @@ export async function runDatasetChecker(options) {
       const solutionId = `${problemId}/${stem}`;
       const code = readFileSync(join(solDir, file), 'utf8');
 
-      const res = await checkSubmissionConstraints({
-        statement,
-        constraints,
-        code,
-        modelOff: isModelOff,
-        callModel: options.callModel,
-        timeoutMs: options.timeoutMs,
-        model: options.model,
-        provider: options.provider,
-      });
+      const check = () =>
+        checkSubmissionConstraints({
+          statement,
+          constraints,
+          code,
+          modelOff: isModelOff,
+          callModel: options.callModel,
+          timeoutMs: options.timeoutMs,
+          model: options.model,
+          provider: options.provider,
+        });
+
+      let res = await check();
+      if (res.callLog?.httpStatus === 503) {
+        recordCall(solutionId, res.callLog);
+        await delay(Math.max(delayMs, 2000));
+        res = await check();
+      }
 
       solutionCount++;
       for (const v of res.verdicts) {
@@ -96,15 +110,7 @@ export async function runDatasetChecker(options) {
         );
       }
 
-      if (res.callLog) {
-        modelCallCount++;
-        callLogLines.push(
-          JSON.stringify({
-            solution: solutionId,
-            ...res.callLog,
-          }),
-        );
-      }
+      if (res.callLog) recordCall(solutionId, res.callLog);
     }
   }
 

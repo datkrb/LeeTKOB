@@ -1,3 +1,5 @@
+import { setInterval, clearInterval } from 'node:timers';
+import { evaluateSlo } from './ops/metrics.js';
 import { open, USERS } from './db.js';
 import { createApp } from './app.js';
 
@@ -12,14 +14,17 @@ for (const u of USERS) {
   const t = process.env[`TOKEN_${u.name.toUpperCase()}`];
   if (t) tokens[u.name] = t;
 }
-const server = createApp(open(dbPath, { seed, tokens })).listen(port, () => {
+const db = open(dbPath, { seed, tokens });
+const server = createApp(db).listen(port, () => {
   console.log(`LeeTKOB server on http://localhost:${port} (db: ${dbPath}, seed: ${seed})`);
-  console.log(
-    'users: ' +
-      USERS.map((u) => `${u.name}${tokens[u.name] ? ' (token from env)' : '=' + u.token}`).join(
-        '  ',
-      ),
-  );
 });
 
+const monitor = setInterval(() => {
+  try {
+    evaluateSlo(db);
+  } catch {
+    console.error('Could not evaluate judge SLO');
+  }
+}, 5000);
+server.once('close', () => clearInterval(monitor));
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => server.close(() => process.exit(0)));

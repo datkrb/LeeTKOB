@@ -1,0 +1,67 @@
+body {
+  max-width: 72rem;
+  font-variant-numeric: tabular-nums;
+}
+h2 {
+  font-size: 1.05rem;
+  margin: 1rem 0;
+}
+#updated {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+#slo {
+  padding: 1rem;
+  border-left: 4px solid currentColor;
+}
+#metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 1rem;
+  margin: 1.2rem 0;
+}
+#metrics strong {
+  display: block;
+  font-size: 1.6rem;
+  letter-spacing: -0.04em;
+}
+#metrics small {
+  display: block;
+  color: var(--muted);
+}
+#lookup h2 {
+  margin-right: auto;
+}
+#lookup input {
+  width: 10rem;
+}
+section {
+  overflow: auto;
+}
+td,
+th {
+  white-space: nowrap;
+}
+td:first-child {
+  font-family: ui-monospace, monospace;
+}
+.track {
+  height: 10px;
+  width: 150px;
+  background: var(--soft);
+}
+.track span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  min-width: 2px;
+}
+#labs,
+#alerts {
+  max-height: 20rem;
+}
+th {
+  position: sticky;
+  top: 0;
+  background: #fff;
+}

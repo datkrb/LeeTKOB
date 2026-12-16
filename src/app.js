@@ -1,40 +1,35 @@
+import { span, trace, countRequest } from './ops/telemetry.js';
+import { snapshot, labResults } from './ops/metrics.js';
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { send, problem, readJson } from './http.js';
-import { needsReview } from './grades.js';
 import { isHardRule } from './hard-rules.js';
-import { getLabLlmSpendUsd } from './llm-log.js';
-import { enqueueSubmission } from './queue.js';
-import { ensureLabPassSample } from './sampling.js';
+import { submitOnce } from './queue.js';
+import { createReviews } from './reviews.js';
+import { createAppeals } from './appeals.js';
 
-const REASON_DETAILS = {
-  budget_exceeded: 'Lab cost cap reached — model skipped; manual TA review required.',
-  timeout: 'Model call timed out — manual TA review required.',
-  schema_error: 'Model output failed schema validation — manual TA review required.',
-  invalid_evidence: 'Model cited evidence that did not match the code — manual TA review required.',
-  missing_evidence:
-    'Model reported a violation without evidence lines — manual TA review required.',
-  model_error: 'Model call failed — manual TA review required.',
-  model_off: 'Model disabled (MODEL_OFF=1) — manual TA review required.',
-  'hard-rule': 'Decided deterministically by syntax-aware hard rules.',
-  model: 'Evaluated by the semantic model.',
-};
-
-/** @param {unknown} reason */
-function describeReason(reason) {
-  const key = String(reason ?? '');
-  return REASON_DETAILS[key] ?? (key || 'Manual TA review required.');
+const assets = new Map();
+for (const file of [
+  'index.html',
+  'app.html',
+  'app.css',
+  'ui.js',
+  'app.js',
+  'new-lab.js',
+  'reviews.js',
+  'lab.js',
+  'ops.html',
+  'ops.js',
+  'ops.css',
+]) {
+  const path = file === 'index.html' ? '/' : '/' + file.replace('.html', '');
+  const type = file.endsWith('.js')
+    ? 'text/javascript'
+    : file.endsWith('.css')
+      ? 'text/css'
+      : 'text/html';
+  assets.set(path, { type, body: readFileSync(new URL('../public/' + file, import.meta.url)) });
 }
-
-// A slice of LeeTKOB: the TA's review queue and publishing a lab's grades.
-//
-//   GET  /                            the page
-//   GET  /api/labs/:labId/queue       staff of the lab's class, admin
-//   POST /api/submissions/:id/review  staff of the lab's class, admin
-//   POST /api/labs/:labId/publish     the contract is docs/contract/publish.md
-
-const PAGE = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-const APP_PAGE = readFileSync(new URL('../public/app.html', import.meta.url), 'utf8');
 
 const MAX_CODE = 65536;
 const NOTICE =
@@ -88,9 +83,10 @@ function validateLab(b) {
 
 /**
  * @param {any} db
- * @param {{ sampleRng?: () => number, samplePassRate?: number }} [options]
+ * @param {{ sampleRng?: () => number, samplePassRate?: number,opsToken?:string,commit?:string }} [options]
  */
 export function createApp(db, options = {}) {
+  const opsToken = options.opsToken ?? process.env.OPS_TOKEN;
   const sampleRng = options.sampleRng ?? Math.random;
   const samplePassRate = options.samplePassRate ?? 0.1;
   const q = {
@@ -98,34 +94,6 @@ export function createApp(db, options = {}) {
     lab: db.prepare('SELECT id, class_id, published_at FROM labs WHERE id = ?'),
     staff: db.prepare('SELECT 1 FROM class_staff WHERE class_id = ? AND user_id = ?'),
     enrolled: db.prepare('SELECT 1 FROM enrollments WHERE class_id = ? AND user_id = ?'),
-    byLab: db.prepare(`SELECT s.id, u.name AS student, s.verdict, s.decision FROM submissions s
-                       JOIN users u ON u.id = s.student_id WHERE s.lab_id = ? ORDER BY s.id`),
-    submission: db.prepare(`SELECT s.id, l.class_id FROM submissions s
-                            JOIN labs l ON l.id = s.lab_id WHERE s.id = ?`),
-    review: db.prepare('UPDATE submissions SET decision = ? WHERE id = ?'),
-    // Pending = a submission-level verdict without a decision (PA#2), a submission still on the
-    // queue, or a routed constraint verdict without a decision (docs/contract/labs.md §7).
-    pending: db.prepare(`SELECT
-        (SELECT COUNT(*) FROM submissions WHERE lab_id = ?1
-           AND verdict IN ('violation','unsure') AND decision IS NULL)
-      + (SELECT COUNT(*) FROM submissions s JOIN submission_details d ON d.submission_id = s.id
-           WHERE s.lab_id = ?1 AND d.status IN ('queued','judging'))
-      + (SELECT COUNT(*) FROM constraint_verdicts v JOIN submissions s ON s.id = v.submission_id
-           WHERE s.lab_id = ?1 AND v.in_queue = 1 AND v.decision IS NULL) AS n`),
-    // One statement: the pending check and the write cannot be split by another request.
-    // ISO 8601 UTC, second precision: docs/contract/publish.md §1.
-    publish: db.prepare(`UPDATE labs SET published_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
-                         WHERE id = ? AND published_at IS NULL AND NOT EXISTS (
-                           SELECT 1 FROM submissions WHERE lab_id = labs.id
-                           AND verdict IN ('violation','unsure') AND decision IS NULL)
-                         AND NOT EXISTS (
-                           SELECT 1 FROM submissions s JOIN submission_details d
-                             ON d.submission_id = s.id
-                           WHERE s.lab_id = labs.id AND d.status IN ('queued','judging'))
-                         AND NOT EXISTS (
-                           SELECT 1 FROM constraint_verdicts v JOIN submissions s
-                             ON s.id = v.submission_id
-                           WHERE s.lab_id = labs.id AND v.in_queue = 1 AND v.decision IS NULL)`),
     labFull: db.prepare(
       'SELECT id, class_id, title, statement, published_at, created_at FROM labs WHERE id = ?',
     ),
@@ -148,7 +116,7 @@ export function createApp(db, options = {}) {
       'INSERT INTO constraints (lab_id, code, text, kind, deduction) VALUES (?, ?, ?, ?, ?)',
     ),
     subFull: db.prepare(`SELECT s.id, s.lab_id, s.student_id, l.class_id, l.published_at,
-                           d.status, d.judge_output, d.compile_output, d.created_at, d.judged_at
+                           d.status, d.code, EXISTS (SELECT 1 FROM counted_submissions cs WHERE cs.id=s.id) AS counted, d.judge_output, d.compile_output, d.created_at, d.judged_at
                          FROM submissions s JOIN labs l ON l.id = s.lab_id
                          JOIN submission_details d ON d.submission_id = s.id WHERE s.id = ?`),
     mySubs: db.prepare(`SELECT s.id, d.status, d.judge_output, d.created_at
@@ -158,35 +126,7 @@ export function createApp(db, options = {}) {
                          FROM submissions s JOIN users u ON u.id = s.student_id
                          JOIN submission_details d ON d.submission_id = s.id
                          WHERE s.lab_id = ? ORDER BY s.id DESC`),
-    verdictsOf: db.prepare(`SELECT v.id, c.code AS constraint_code, c.kind, c.deduction,
-                              v.verdict, v.evidence_json, v.reason, v.decision
-                            FROM constraint_verdicts v JOIN constraints c ON c.id = v.constraint_id
-                            WHERE v.submission_id = ? ORDER BY c.id`),
-    reviewItems: db.prepare(`SELECT v.id, s.id AS submission_id, u.name AS student,
-                               c.code AS constraint_code, c.text AS constraint_text, c.kind,
-                               c.deduction, v.verdict, v.evidence_json, v.reason, v.decision,
-                               d.code
-                             FROM constraint_verdicts v
-                             JOIN submissions s ON s.id = v.submission_id
-                             JOIN users u ON u.id = s.student_id
-                             JOIN constraints c ON c.id = v.constraint_id
-                             JOIN submission_details d ON d.submission_id = s.id
-                             WHERE s.lab_id = ? AND v.in_queue = 1
-                             ORDER BY s.id, c.id`),
-    verdict: db.prepare(`SELECT v.id, l.class_id FROM constraint_verdicts v
-                         JOIN submissions s ON s.id = v.submission_id
-                         JOIN labs l ON l.id = s.lab_id WHERE v.id = ?`),
-    decideVerdict: db.prepare('UPDATE constraint_verdicts SET decision = ? WHERE id = ?'),
-    // Once every routed verdict of a submission is decided, the submission-level decision
-    // (the PA#2 publish rule) follows: confirm if any violation was confirmed.
-    settleSubmission: db.prepare(`UPDATE submissions SET decision = CASE WHEN EXISTS (
-                                    SELECT 1 FROM constraint_verdicts WHERE submission_id = submissions.id
-                                    AND verdict = 'violation' AND decision = 'confirm')
-                                    THEN 'confirm' ELSE 'overturn' END
-                                  WHERE id = (SELECT submission_id FROM constraint_verdicts WHERE id = ?)
-                                  AND NOT EXISTS (
-                                    SELECT 1 FROM constraint_verdicts WHERE submission_id = submissions.id
-                                    AND in_queue = 1 AND decision IS NULL)`),
+    deadline: db.prepare('SELECT deadline FROM lab_schedule WHERE lab_id=?'),
   };
 
   const whoIs = (req) => {
@@ -194,22 +134,35 @@ export function createApp(db, options = {}) {
     return m ? q.userByToken.get(m[1]) : undefined;
   };
   const isStaff = (me, classId) => me.role === 'admin' || !!q.staff.get(classId, me.id);
+  const reviews = createReviews(db, isStaff, { rate: samplePassRate, rng: sampleRng });
+  const appeals = createAppeals(db, isStaff);
   // Ids are positive integers; anything else names no resource (contract §1).
   const idFrom = (s) => (/^[1-9]\d{0,15}$/.test(s) ? Number(s) : null);
 
   async function handle(req, res) {
+    const started = Date.now();
     const url = new URL(req.url, 'http://x');
     const p = url.pathname.split('/').filter(Boolean);
 
-    if (req.method === 'GET' && p.length === 0) {
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      return res.end(PAGE);
+    const asset = assets.get(url.pathname);
+    if (req.method === 'GET' && asset) {
+      res.writeHead(200, { 'content-type': asset.type + '; charset=utf-8' });
+      return res.end(asset.body);
     }
-    if (req.method === 'GET' && p.length === 1 && p[0] === 'app') {
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      return res.end(APP_PAGE);
+    if (req.method === 'GET' && url.pathname === '/version') {
+      return send(res, 200, { commit: options.commit ?? process.env.BUILD_SHA ?? 'development' });
     }
-
+    if (p[0] === 'api' && p[1] === 'ops') {
+      if (!opsToken || req.headers.authorization !== 'Bearer ' + opsToken)
+        return problem(res, 401, 'unauthenticated', 'Observer token required');
+      if (req.method === 'GET' && p.length === 2) return send(res, 200, snapshot(db));
+      if (req.method === 'GET' && p.length === 4 && p[2] === 'submissions' && idFrom(p[3])) {
+        const result = trace(db, idFrom(p[3]));
+        if (result.spans.length) return send(res, 200, result);
+      }
+      return problem(res, 404, 'not-found', 'No such trace');
+    }
+    if (p[0] !== 'api') return problem(res, 404, 'not-found', 'No such route');
     const me = whoIs(req);
     if (!me) return problem(res, 401, 'unauthenticated', 'Sign in first');
 
@@ -219,21 +172,17 @@ export function createApp(db, options = {}) {
       return send(res, 200, {
         lab: lab.id,
         publishedAt: lab.published_at,
-        items: q.byLab.all(lab.id).filter((s) => needsReview(s.verdict)),
+        items: reviews.legacyQueue(lab.id),
       });
     }
 
-    if (req.method === 'POST' && p[1] === 'submissions' && p[3] === 'review' && p.length === 4) {
-      const s = q.submission.get(Number(p[2]));
-      if (!s || !isStaff(me, s.class_id)) {
-        return problem(res, 404, 'not-found', 'No such submission');
-      }
-      const body = await readJson(req);
-      if (!body || !['confirm', 'overturn'].includes(body.decision)) {
-        return problem(res, 400, 'invalid-body', 'decision must be confirm or overturn');
-      }
-      q.review.run(body.decision, s.id);
-      return send(res, 200, { id: s.id, decision: body.decision });
+    if (req.method === 'POST' && p.length === 4) {
+      const id = idFrom(p[2]);
+      if (p[3] === 'review' && ['submissions', 'verdicts'].includes(p[1]))
+        return reviews.decide(req, res, me, id, p[1]);
+      if (p[1] === 'submissions' && p[3] === 'appeals') return appeals.file(req, res, me, id);
+      if (p[1] === 'submissions' && p[3] === 'adjustments') return appeals.adjust(req, res, me, id);
+      if (p[1] === 'appeals' && p[3] === 'decision') return appeals.decide(req, res, me, id);
     }
 
     if (req.method === 'POST' && p[1] === 'labs' && p[3] === 'publish' && p.length === 4) {
@@ -247,18 +196,7 @@ export function createApp(db, options = {}) {
         }
         return problem(res, 404, 'not-found', 'No such lab');
       }
-      if (lab.published_at === null) {
-        // Draw the 10% rounded-up random pass sample before checking pending reviews.
-        ensureLabPassSample(db, Number(lab.id), { rate: samplePassRate, rng: sampleRng });
-        // The UPDATE is conditional, so a double click publishes once.
-        const { changes } = q.publish.run(lab.id);
-        if (changes === 0 && q.lab.get(lab.id).published_at === null) {
-          const pending = q.pending.get(lab.id).n;
-          const detail = `${pending} submission${pending === 1 ? '' : 's'} still need a TA decision`;
-          return problem(res, 409, 'reviews-pending', detail, { pending });
-        }
-      }
-      return send(res, 200, { lab: lab.id, publishedAt: q.lab.get(lab.id).published_at });
+      return reviews.publish(res, lab.id);
     }
 
     // ---- PA#3: labs, submissions, review queue (docs/contract/labs.md) ----
@@ -270,10 +208,17 @@ export function createApp(db, options = {}) {
       if (!isStaff(me, lab.classId)) {
         return problem(res, 403, 'forbidden', 'Only staff of this class may create a lab');
       }
+      const deadline = body.deadline == null ? null : Date.parse(body.deadline);
+      if (
+        deadline !== null &&
+        (typeof body.deadline !== 'string' || !Number.isFinite(deadline) || deadline <= Date.now())
+      )
+        return problem(res, 400, 'invalid-body', 'Choose a future submission deadline.');
       db.exec('BEGIN IMMEDIATE');
       let labId;
       try {
         labId = Number(q.insertLab.run(lab.classId, lab.title, lab.statement).lastInsertRowid);
+        db.prepare('INSERT INTO lab_schedule(lab_id,deadline) VALUES(?,?)').run(labId, deadline);
         lab.tests.forEach((t, i) =>
           q.insertTest.run(labId, String(i + 1).padStart(2, '0'), t.input, t.output),
         );
@@ -323,6 +268,7 @@ export function createApp(db, options = {}) {
         classId: lab.class_id,
         title: lab.title,
         statement: lab.statement,
+        deadline: q.deadline.get(lab.id)?.deadline ?? null,
         publishedAt: lab.published_at,
         staff,
         constraints: q.constraintsOf.all(lab.id),
@@ -343,12 +289,18 @@ export function createApp(db, options = {}) {
       if (typeof code !== 'string' || code.length < 1 || code.length > MAX_CODE) {
         return problem(res, 400, 'invalid-body', `code must be 1 to ${MAX_CODE} characters`);
       }
-      const { submissionId } = enqueueSubmission(db, {
-        labId: Number(lab.id),
-        studentId: me.id,
-        code,
-      });
-      return send(res, 202, { id: submissionId, status: 'queued', notice: NOTICE });
+      const key = req.headers['idempotency-key'];
+      if (key !== undefined && !/^[A-Za-z0-9._:-]{1,128}$/.test(key))
+        return problem(res, 400, 'invalid-body', 'Invalid Idempotency-Key');
+      const result = submitOnce(db, { labId: lab.id, studentId: me.id, code, key });
+      if (result.error === 'deadline-passed')
+        return problem(res, 409, 'deadline-passed', 'The submission deadline has passed.');
+      if (result.error === 'lab-published')
+        return problem(res, 409, 'lab-published', 'This lab is closed.');
+      if (result.error)
+        return problem(res, 409, 'key-conflict', 'This key belongs to different code.');
+      span(db, result.submissionId, result.replay ? 'http.retry' : 'http.submit', started, '202');
+      return send(res, 202, { id: result.submissionId, status: 'queued', notice: NOTICE });
     }
 
     if (req.method === 'GET' && p[1] === 'submissions' && p.length === 3) {
@@ -367,76 +319,36 @@ export function createApp(db, options = {}) {
         createdAt: s.created_at,
         judgedAt: s.judged_at,
       };
-      if (staff || s.published_at !== null) {
-        out.verdicts = q.verdictsOf.all(s.id).map((v) => ({
-          constraint: v.constraint_code,
-          kind: v.kind,
-          verdict: v.verdict,
-          evidence: JSON.parse(String(v.evidence_json)),
-          // A student sees the TA's decision and deduction, never an unreviewed model verdict.
-          ...(staff ? { id: v.id, reason: v.reason } : {}),
-          decision: v.decision,
-          deduction: v.deduction,
-        }));
-      }
-      return send(res, 200, out);
-    }
-
-    if (req.method === 'GET' && p[1] === 'labs' && p[3] === 'review' && p.length === 4) {
-      const id = idFrom(p[2]);
-      const lab = id === null ? undefined : q.lab.get(id);
-      if (!lab || !isStaff(me, Number(lab.class_id))) {
-        return problem(res, 404, 'not-found', 'No such lab');
-      }
-      ensureLabPassSample(db, Number(lab.id), { rate: samplePassRate, rng: sampleRng });
-      const items = q.reviewItems.all(lab.id).map((r) => ({
-        id: r.id,
-        submissionId: r.submission_id,
-        student: r.student,
-        constraint: r.constraint_code,
-        constraintText: r.constraint_text,
-        kind: r.kind,
-        verdict: r.verdict,
-        evidence: JSON.parse(String(r.evidence_json)),
-        reason: r.reason,
-        reasonDetail: describeReason(r.reason),
-        deduction: r.deduction,
-        decision: r.decision,
-        code: r.code,
-      }));
       return send(res, 200, {
-        lab: lab.id,
-        publishedAt: lab.published_at,
-        pending: q.pending.get(lab.id).n,
-        labSpendUsd: getLabLlmSpendUsd(db, Number(lab.id)),
-        costCapReached: items.some((it) => it.reason === 'budget_exceeded'),
-        items,
+        ...out,
+        counted: Boolean(s.counted),
+        publishedAt: s.published_at,
+        ...(staff ? { code: s.code } : {}),
+        ...appeals.marks(s, staff),
       });
     }
 
-    if (req.method === 'POST' && p[1] === 'verdicts' && p[3] === 'review' && p.length === 4) {
-      const id = idFrom(p[2]);
-      const v = id === null ? undefined : q.verdict.get(id);
-      if (!v || !isStaff(me, Number(v.class_id))) {
-        return problem(res, 404, 'not-found', 'No such verdict');
-      }
-      const body = await readJson(req);
-      if (!body || !['confirm', 'overturn'].includes(body.decision)) {
-        return problem(res, 400, 'invalid-body', 'decision must be confirm or overturn');
-      }
-      q.decideVerdict.run(body.decision, v.id);
-      q.settleSubmission.run(v.id);
-      return send(res, 200, { id: v.id, decision: body.decision });
+    if (req.method === 'GET' && p[1] === 'labs' && p.length === 4) {
+      const lab = q.lab.get(idFrom(p[2]));
+      if (!lab || !isStaff(me, lab.class_id)) return problem(res, 404, 'not-found', 'No such lab');
+      if (p[3] === 'results') return send(res, 200, labResults(db, lab.id));
+      if (p[3] === 'review') return send(res, 200, reviews.queue(lab));
+      if (p[3] === 'appeals') return send(res, 200, { items: appeals.items(lab.id) });
     }
-
     return problem(res, 404, 'not-found', 'No such route');
   }
 
-  return createServer((req, res) =>
-    handle(req, res).catch((e) => {
-      console.error(e);
+  return createServer((req, res) => {
+    res.once('finish', () => {
+      try {
+        countRequest(db, res.statusCode);
+      } catch {
+        console.error('Could not record HTTP counters');
+      }
+    });
+    handle(req, res).catch(() => {
       // A fixed sentence: never the SQL message, a table name or a stack (contract §2).
       if (!res.headersSent) problem(res, 500, 'internal', 'Something went wrong on our side.');
-    }),
-  );
+    });
+  });
 }

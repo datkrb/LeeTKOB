@@ -68,3 +68,32 @@ Body:
 `POST /api/labs/{labId}/publish` also refuses with `409 reviews-pending` while any submission of
 the lab is still `queued` or `judging`, or any routed constraint verdict has no decision. No
 verdict reaches a student's mark before the TA has reviewed it and pressed Publish.
+
+## 8. PA5 submission lifecycle
+
+New submissions and both review endpoints close at Publish (409 `lab-published`).
+An optional `Idempotency-Key` (1–128 ASCII letters, digits, dot, colon, underscore or hyphen)
+is scoped to one lab and student. An identical replay returns the original 202 and id,
+even after publication. Different code under that key returns 409 `key-conflict`.
+Malformed keys return 400 `invalid-body`.
+
+For an Accepted submission after Publish, GET detail includes `mark` out of ten and verdicts
+with `appliedDeduction`, `constraint` and `history`. Only confirmed violations count.
+An accepted appeal removes that deduction. Sum all remaining deductions and floor the mark at
+zero. Staff can also see review progress. See [appeals](appeals.md).
+
+## 9. Scheduled labs and review decisions
+
+[FAQ-02 through FAQ-04](https://github.com/tkob-team/LeeTKOB-FAQ/blob/main/FAQ.md#faq-02)
+and [FAQ-08 through FAQ-12](https://github.com/tkob-team/LeeTKOB-FAQ/blob/main/FAQ.md#faq-08)
+apply. The TA form sends a future ISO `deadline`. Earlier clients may omit it to close
+on Publish. The server rejects late submissions with 409 `deadline-passed` and early
+publication with 409 `lab-open`. The latest submission per student counts, including a
+failed result (zero). The review queue and the random sample use that set. Historical
+PA4 labs without a schedule retain their previous scope.
+
+Staff may post `{outcome:"pass"|"violation",line,reason}` to the verdict review endpoint.
+A new violation requires a source line number and reason. Each change records the previous
+and new outcome, time and reviewer. For legacy confirm/overturn requests, confirming a
+violation upholds it. All other legacy choices clear the deduction. Only staff can read
+source and review audit on submission detail.

@@ -217,3 +217,29 @@ test('runModelWithLimits converts a throwing fake model call into unsure with st
     { constraint: 'C2', verdict: 'unsure', evidence: [], reason: 'model_error' },
   ]);
 });
+
+test('model error logs retain only safe HTTP and connection diagnostics', async () => {
+  const cases = [
+    [Object.assign(new Error('private HTTP body'), { status: 429 }), 429, null],
+    [new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } }), null, 'ECONNRESET'],
+    [
+      Object.assign(new Error('private network details'), { code: 'https://private.example' }),
+      null,
+      null,
+    ],
+  ];
+  for (const [error, httpStatus, connectionCode] of cases) {
+    const result = await runModelWithLimits({
+      prompt: 'fake prompt',
+      expectedConstraints: ['C2'],
+      ...stripCppForModel(SAMPLE_CPP),
+      async callModel() {
+        throw error;
+      },
+    });
+    assert.equal(result.callLog.httpStatus, httpStatus);
+    assert.equal(result.callLog.connectionCode, connectionCode);
+    assert.equal(result.callLog.responseText, null);
+    assert.doesNotMatch(JSON.stringify(result.callLog), /private/);
+  }
+});
