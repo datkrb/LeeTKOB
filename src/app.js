@@ -315,6 +315,9 @@ export function createApp(db, options = {}) {
         labId: s.lab_id,
         status: s.status,
         judgeOutput: s.judge_output,
+        cases: db
+          .prepare('SELECT name,verdict FROM judge_cases WHERE submission_id=? ORDER BY name')
+          .all(s.id),
         compileOutput: s.compile_output,
         createdAt: s.created_at,
         judgedAt: s.judged_at,

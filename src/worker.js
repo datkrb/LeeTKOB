@@ -1,3 +1,4 @@
+import { withTransaction } from './transaction.js';
 import { span } from './ops/telemetry.js';
 // Standalone submission judging worker for LeeTKOB.
 // Polls SQLite `judge_jobs`, runs the sandbox judge, then runs hard rules + semantic model
@@ -31,7 +32,7 @@ function summarizeVerdict(verdicts) {
  *   judgeCode: (args: {
  *     code: string,
  *     tests: Array<{ id: number, name: string, input: string, expectedOutput: string }>
- *   }) => Promise<{ status: 'accepted' | 'failed' | 'error', compileOutput?: string, judgeOutput?: string }>,
+ *   }) => Promise<{ status: 'accepted' | 'failed' | 'error', compileOutput?: string, judgeOutput?: string, cases?: Array<{name:string,verdict:string}> }>,
  *   callModel?: (args: { prompt: string, signal: AbortSignal }) => Promise<any>,
  *   modelOff?: boolean,
  *   timeoutMs?: number,
@@ -93,19 +94,32 @@ export async function processJob(db, job, deps) {
     const judgeStatus = judgeResult.status;
     span(db, sub.id, 'sandbox', judgeStart, judgeStatus);
 
-    db.prepare(
-      `UPDATE submission_details
+    withTransaction(db, () => {
+      const record = db.prepare(
+        'INSERT INTO judge_cases(submission_id,name,verdict) VALUES(?,?,?)',
+      );
+      db.prepare('DELETE FROM judge_cases WHERE submission_id=?').run(sub.id);
+      for (const result of judgeResult.cases ?? []) record.run(sub.id, result.name, result.verdict);
+      db.prepare(
+        `UPDATE submission_details
        SET status = ?,
            compile_output = ?,
            judge_output = ?,
            judged_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
        WHERE submission_id = ?`,
-    ).run(judgeStatus, judgeResult.compileOutput ?? null, judgeResult.judgeOutput ?? null, sub.id);
+      ).run(
+        judgeStatus,
+        judgeResult.compileOutput ?? null,
+        judgeResult.judgeOutput ?? null,
+        sub.id,
+      );
 
-    // Non-accepted submissions skip constraint checks and finish cleanly
+      if (judgeStatus !== 'accepted') {
+        completeJob(db, job.id);
+        span(db, sub.id, 'store', judgeStart, judgeStatus);
+      }
+    });
     if (judgeStatus !== 'accepted') {
-      completeJob(db, job.id);
-      span(db, sub.id, 'store', Date.now(), judgeStatus);
       return { submissionId: sub.id, judgeStatus, verdicts: [] };
     }
 
