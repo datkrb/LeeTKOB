@@ -10,7 +10,10 @@ The worker must validate the selected configuration before processing a live que
 Gemini uses `LLM_API_KEY` and `LLM_MODEL` as before. OpenAI-compatible endpoints use their own
 `OPENAI_API_KEY`, `OPENAI_BASE_URL` (default `https://api.openai.com/v1`) and `OPENAI_MODEL`
 (or `LLM_MODEL`). Never reuse the other provider's key on fallback. The base URL includes the
-API version or gateway prefix. Use HTTPS except on loopback. Reject embedded credentials,
+API version or gateway prefix. Use HTTPS except on loopback
+or for the VM's own Docker host gateway (exact hostname `host.docker.internal`).
+A host-local router must stay behind the VM firewall. The Docker host alias belongs only
+to the worker. Reject embedded credentials,
 queries, fragments and redirects. Configure `LLM_INPUT_USD_PER_1M` and `LLM_OUTPUT_USD_PER_1M`
 for the chosen model. Both are required for a capped OpenAI worker, including explicit zero
 rates for a free endpoint.
