@@ -35,15 +35,13 @@ test('two students receive published marks and only the owner can appeal', async
         { text: 'Use merge sort.', deduction: 2 },
       ]),
     );
-    await ta
-      .locator('input[type=file]')
-      .setInputFiles(
-        ['01.in', '01.out'].map((name) => ({
-          name,
-          mimeType: 'text/plain',
-          buffer: Buffer.from('1'),
-        })),
-      );
+    await ta.locator('input[type=file]').setInputFiles(
+      ['01.in', '01.out'].map((name) => ({
+        name,
+        mimeType: 'text/plain',
+        buffer: Buffer.from('1'),
+      })),
+    );
     await ta.getByRole('button', { name: 'Create lab' }).click();
     await expect(ta.getByText('#1 Sorting')).toBeVisible();
     const students = [];
