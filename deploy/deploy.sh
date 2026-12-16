@@ -1,22 +1,34 @@
 #!/bin/sh
-# Deploy or update LeeTKOB on the VM. Usage: sh deploy/deploy.sh [git-ref]   (default: main)
+# Run from a clean checkout or an extracted git archive. Keep the same Compose project on upgrades.
 set -eu
 cd "$(dirname "$0")/.."
-REF="${1:-main}"
+die() { echo "$1" >&2; exit 1; }
 
-test -f .env || { echo ".env is missing: cp deploy/env.example .env and fill it in" >&2; exit 1; }
+case "${1:-}" in
+  --snapshot)
+    BUILD_SHA=$(cat deploy/revision)
+    ;;
+  '')
+    die 'Usage: sh deploy/deploy.sh <tag-or-commit> | --snapshot'
+    ;;
+  *)
+    git diff --quiet HEAD -- || die 'Commit or stash local edits before deployment.'
+    git fetch --tags origin
+    git checkout --detach "$1"
+    BUILD_SHA=$(git rev-parse HEAD)
+    ;;
+esac
+echo "$BUILD_SHA" | grep -Eq '^[0-9a-f]{40}$' || die 'Missing commit. Create the snapshot with git archive.'
+export BUILD_SHA
+test -f .env || die 'Supply the host configuration in .env.'
+test -f .env.marking || die 'Supply the marking credentials in .env.marking.'
+compose() { docker compose --env-file .env --env-file .env.marking "$@"; }
 
-git fetch --tags origin
-git checkout -q "$REF"
-if [ "$REF" = main ]; then git pull -q --ff-only origin main; fi
-
-export BUILD_SHA="$(git rev-parse HEAD)"
-docker build -q -f Dockerfile.sandbox -t leetkob-sandbox .
-if [ -f .env.marking ]; then
-  docker compose --env-file .env --env-file .env.marking up -d --build --wait
-  docker compose --env-file .env --env-file .env.marking ps
-else
-  docker compose up -d --build --wait
-  docker compose ps
-fi
-echo "Deployed $(git rev-parse --short HEAD)"
+# An isolated rehearsal may omit the provider key. Explicitly disable all model calls then.
+if [ "${MODEL_OFF:-}" = 1 ]; then export LLM_API_KEY=disabled; fi
+compose config --quiet
+export SANDBOX_IMAGE="leetkob-sandbox:$BUILD_SHA"
+docker build -q -f Dockerfile.sandbox -t "$SANDBOX_IMAGE" .
+compose up -d --build --wait
+compose ps
+echo "Deployed $BUILD_SHA"

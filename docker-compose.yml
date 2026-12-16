@@ -48,10 +48,12 @@ services:
     environment:
       SEED: accounts
       JUDGE_CONCURRENCY: ${JUDGE_CONCURRENCY:-2}
-      SANDBOX_IMAGE: leetkob-sandbox
+      SANDBOX_IMAGE: ${SANDBOX_IMAGE:-leetkob-sandbox}
       LLM_PROVIDER: gemini
       LLM_MODEL: ${LLM_MODEL:-gemini-2.5-flash}
       LLM_API_KEY: ${LLM_API_KEY:?set LLM_API_KEY in .env}
+      LLM_INPUT_USD_PER_1M: ${LLM_INPUT_USD_PER_1M:-}
+      LLM_OUTPUT_USD_PER_1M: ${LLM_OUTPUT_USD_PER_1M:-}
       LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-20000}
       LLM_MAX_USD_PER_LAB: ${LLM_MAX_USD_PER_LAB:-1}
       MODEL_OFF: ${MODEL_OFF:-}
