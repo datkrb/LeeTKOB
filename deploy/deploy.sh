@@ -10,7 +10,13 @@ git fetch --tags origin
 git checkout -q "$REF"
 if [ "$REF" = main ]; then git pull -q --ff-only origin main; fi
 
+export BUILD_SHA="$(git rev-parse HEAD)"
 docker build -q -f Dockerfile.sandbox -t leetkob-sandbox .
-docker compose up -d --build
-docker compose ps
+if [ -f .env.marking ]; then
+  docker compose --env-file .env --env-file .env.marking up -d --build --wait
+  docker compose --env-file .env --env-file .env.marking ps
+else
+  docker compose up -d --build --wait
+  docker compose ps
+fi
 echo "Deployed $(git rev-parse --short HEAD)"

@@ -10,6 +10,9 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY src ./src
 COPY public ./public
+COPY load/accounts.mjs ./load/accounts.mjs
+ARG BUILD_SHA=development
+ENV BUILD_SHA=$BUILD_SHA
 
 ENV NODE_ENV=production DB_PATH=/data/leetkob.db PORT=3007
 EXPOSE 3007

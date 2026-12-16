@@ -9,18 +9,15 @@ test('old accounts rotate on persistent databases and repeated load provisioning
     for (const seed of ['first', 'second']) {
       provisionAccounts(db, { ta_a: 'replacement' }, seed);
     }
+    const scalar = (sql) =>
+      Object.values(/** @type {Record<string, unknown>} */ (db.prepare(sql).get()))[0];
     assert.equal(
-      db
-        .prepare("SELECT COUNT(*) AS n FROM users WHERE name LIKE 'load-%' AND role='student'")
-        .get().n,
+      scalar("SELECT COUNT(*) FROM users WHERE name LIKE 'load-%' AND role='student'"),
       80,
     );
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM enrollments WHERE class_id=80').get().n, 80);
-    assert.equal(
-      db.prepare("SELECT token FROM users WHERE name='ta_a'").get().token,
-      'replacement',
-    );
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM submissions').get().n, 3);
+    assert.equal(scalar('SELECT COUNT(*) FROM enrollments WHERE class_id=80'), 80);
+    assert.equal(scalar("SELECT token FROM users WHERE name='ta_a'"), 'replacement');
+    assert.equal(scalar('SELECT COUNT(*) FROM submissions'), 3);
   } finally {
     db.close();
   }

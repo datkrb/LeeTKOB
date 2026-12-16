@@ -1,3 +1,4 @@
+import { provisionAccounts } from './provision.js';
 import { setInterval, clearInterval } from 'node:timers';
 import { evaluateSlo } from './ops/metrics.js';
 import { open, USERS } from './db.js';
@@ -15,6 +16,7 @@ for (const u of USERS) {
   if (t) tokens[u.name] = t;
 }
 const db = open(dbPath, { seed, tokens });
+if (seed === 'accounts') provisionAccounts(db, tokens, process.env.LOAD_SEED);
 const server = createApp(db).listen(port, () => {
   console.log(`LeeTKOB server on http://localhost:${port} (db: ${dbPath}, seed: ${seed})`);
 });
