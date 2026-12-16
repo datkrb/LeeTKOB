@@ -113,3 +113,10 @@ until the verdicts commit. The worker limits pending reviews, serializes model s
 within each lab, and waits for dispatched reviews on graceful shutdown. The trace includes
 `review.wait` between sandbox and hard rules. Operations shows how many running jobs are
 already past the judge. Pending reviews still prevent Publish.
+
+## 10. Web entry and sessions
+
+The accounts deployment redirects GET / to /app. The development demo keeps its original
+review fixture at /. A signed-in user sees their identity and a Sign out control.
+Signing out clears this tab's token, cancels polling and removes private results.
+An expired session returns to the sign-in form.
