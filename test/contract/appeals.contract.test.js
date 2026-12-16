@@ -111,8 +111,34 @@ test('§1–2 owner appeals one deduction, staff record each decision and recomp
   assert.equal((await read()).mark, 7);
   assert.equal(
     (await ta.post(decision, { action: 'reopen', reason: 'New information' })).status,
-    200,
+    400,
   );
+  assert.equal((await student.post(file, body)).status, 409);
+  assert.equal((await ta.post(decision, { action: 'accept', reason: 'Try again' })).status, 409);
+  const correction = { mark: 9, reason: 'Exception after review' };
+  assert.equal((await app.as('ta_b').post(detail + '/adjustments', correction)).status, 404);
+  assert.equal((await ta.post(detail + '/adjustments', correction)).status, 200);
+  const corrected = await read();
+  assert.equal(corrected.mark, 9);
+  assert.equal(corrected.adjustments[0].previous, 7);
+  assert.equal(corrected.verdicts.length, 1);
+  assert.deepEqual(
+    corrected.verdicts[0].history.map((e) => e.state),
+    ['open', 'rejected'],
+  );
+});
+
+test('§2 concurrent decisions remove an accepted deduction exactly once', async (t) => {
+  const { ta, work, review, publish, student, path, detail } = await fixture(t);
+  await work();
+  await review();
+  await publish();
+  const read = async () => (await student.get(detail)).body;
+  const opened = await student.post(detail + '/appeals', {
+    constraint: 'C1',
+    reason: 'Please consider the exception.',
+  });
+  const decision = `/api/appeals/${opened.body.id}/decision`;
   const accept = () => ta.post(decision, { action: 'accept', reason: 'Exception granted' });
   assert.deepEqual(
     (await Promise.all([accept(), accept()])).map((r) => r.status).sort(),
@@ -124,10 +150,10 @@ test('§1–2 owner appeals one deduction, staff record each decision and recomp
   const history = result.verdicts[0].history;
   assert.deepEqual(
     history.map((e) => e.state),
-    ['open', 'rejected', 'open', 'accepted'],
+    ['open', 'accepted'],
   );
-  assert.equal(history[3].actor, 'ta_a');
-  assert.ok(Date.parse(history[3].at));
+  assert.equal(history[1].actor, 'ta_a');
+  assert.ok(Date.parse(history[1].at));
   assert.deepEqual((await ta.get(path + '/appeals')).body.items[0].history, history);
 });
 
@@ -143,4 +169,57 @@ test('§8 submission retries preserve one queued job and reject mismatched paylo
   assert.deepEqual(one.body, two.body);
   assert.equal((await post('different')).status, 409);
   assert.equal((await app.as('stu2').get(path)).body.submissions.length, 1);
+});
+
+test('§1 appeals expire seven days after publication', async (t) => {
+  const { app, work, review, publish, student, detail } = await fixture(t);
+  await work();
+  await review();
+  await publish();
+  app.db.exec("UPDATE labs SET published_at=strftime('%Y-%m-%dT%H:%M:%SZ','now','-7 days')");
+  const result = await student.post(detail + '/appeals', {
+    constraint: 'C1',
+    reason: 'I used my own code.',
+  });
+  assert.equal(result.status, 409);
+  assert.match(result.body.type, /appeal-expired$/);
+});
+
+test('§9 only the final submission counts and the server enforces the deadline', async (t) => {
+  const { student, ta, app, path, work, publish, detail } = await fixture(t);
+  await work();
+  const last = await student.post(path + '/submissions', { code: 'int main(){}' });
+  await runWorkerOnce(app.db, { judgeCode: async () => ({ status: 'failed' }) });
+  assert.equal((await ta.get(path + '/review')).body.items.length, 0);
+  app.db.prepare('UPDATE lab_schedule SET deadline=?').run(Date.now() + 60000);
+  assert.match((await publish()).body.type, /lab-open$/);
+  app.db.prepare('UPDATE lab_schedule SET deadline=?').run(Date.now() - 1000);
+  assert.equal((await student.post(path + '/submissions', { code: 'x' })).status, 409);
+  assert.equal((await publish()).status, 200);
+  assert.equal((await student.get(detail)).body.mark, undefined);
+  assert.equal((await student.get('/api/submissions/' + last.body.id)).body.mark, 0);
+});
+
+test('§9 manual violation needs evidence and logs the TA override', async (t) => {
+  const { ta, path, work, publish, student, detail } = await fixture(t);
+  await work();
+  const { body } = await ta.get(path + '/review');
+  for (const item of body.items) {
+    const route = `/api/verdicts/${item.id}/review`;
+    if (item.verdict === 'unsure') {
+      const change = { outcome: 'violation', reason: 'Uses a library.' };
+      assert.equal((await ta.post(route, change)).status, 400);
+      assert.equal((await ta.post(route, { ...change, line: 1 })).status, 200);
+    } else assert.equal((await ta.post(route, { outcome: 'pass' })).status, 200);
+  }
+  assert.equal((await publish()).status, 200);
+  const result = (await student.get(detail)).body;
+  assert.equal(result.mark, 6);
+  assert.deepEqual(
+    result.verdicts.map((v) => v.constraint),
+    ['C2'],
+  );
+  assert.equal(result.verdicts[0].reason, 'Uses a library.');
+  assert.equal(result.verdicts[0].evidence[0].line, 1);
+  assert.equal((await ta.get(detail)).body.verdicts[1].audit[0].previous, 'unsure');
 });
