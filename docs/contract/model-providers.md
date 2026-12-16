@@ -21,7 +21,8 @@ rates for a free endpoint.
 ## 2. Wire format and fallback
 
 Use [Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/)
-with Bearer authentication and separate system and user messages. The user message contains the
+with Bearer authentication, separate system and user messages and explicit `stream: false`.
+The checker expects one JSON completion including token usage. The user message contains the
 same stripped prompt as Gemini. `OPENAI_RESPONSE_FORMAT=json_object` requests JSON by default.
 Set `text` for a gateway that does not support `response_format`. Local validation is mandatory
 in both modes. Do not retry with a different provider or send a second paid request on error.
