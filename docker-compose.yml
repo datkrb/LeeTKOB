@@ -41,6 +41,7 @@ services:
       args:
         BUILD_SHA: ${BUILD_SHA:-development}
     command: ['node', 'src/worker.js']
+    stop_grace_period: 3m
     extra_hosts:
       - 'host.docker.internal:host-gateway'
     restart: unless-stopped
