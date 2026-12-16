@@ -97,3 +97,10 @@ A new violation requires a source line number and reason. Each change records th
 and new outcome, time and reviewer. For legacy confirm/overturn requests, confirming a
 violation upholds it. All other legacy choices clear the deduction. Only staff can read
 source and review audit on submission detail.
+
+## 10. Judge details
+
+[FAQ-02](https://github.com/tkob-team/LeeTKOB-FAQ/blob/main/FAQ.md#faq-02) allows the owner
+to read a `cases` list of test names and verdict codes immediately after judging.
+Compilation failures apply to the whole submission. Historical jobs without case data
+return an empty list. Test input, expected output and actual output stay private.
