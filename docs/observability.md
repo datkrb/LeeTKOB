@@ -10,7 +10,7 @@ The observer can read metrics and traces only. The token cannot grade, submit or
 
 The trace key is the durable submission ID in SQLite. The HTTP span is committed with the
 submission and job. The worker carries the same key from queue admission through the sandbox,
-hard rules, any model call and the final transaction. A retried request adds `http.retry`.
+review wait, hard rules, any model call and the final transaction. A retried request adds `http.retry`.
 An unsuccessful judge result ends before the hard rules. Hard-only labs and calls skipped
 by the cost cap have no model span. Timeouts and errors are visible. Only model name, total
 tokens, latency, outcome and calculated cost appear in the trace. Runtime traces omit source,
@@ -19,7 +19,7 @@ prompts, response bodies, account identifiers and credentials.
 - `GET /api/ops/submissions/{id}` returns the same timeline as JSON. Intervals can overlap.
 - `GET /api/ops` shows counts and rates for the current and four preceding minute buckets.
   Errors include HTTP 4xx and 5xx. Server errors count 5xx separately. The current queue
-  depth excludes running jobs. Oldest age uses the earliest waiting submission.
+  depth excludes running jobs. Judging and reviewing are shown separately. Oldest age uses the earliest waiting submission.
 - Sandbox durations, model call counts, latency, errors, timeouts, verdict mix and lab
   spend are cumulative for the database. Unsure share uses all stored constraint verdicts.
   Spend uses observed token counts and configured reference rates. It is not a billing export.
@@ -53,3 +53,11 @@ includes the observer snapshots, trace and two actual web log entries.
 
 [Dashboard during the breach](evidence/pa5/slo.png) · [Test with a timed-out model, model error, cost cap and redaction checks](../test/unit/telemetry.test.js).
 The isolated drill used the real sandbox with model calls disabled. It has its own database.
+
+## Public burst
+
+On 16 December at 06:17:55.724 UTC the public web monitor recorded 32 misses among
+84 eligible submissions (61.90% on time). Match epoch `1797401875724` in the
+[web log](evidence/pa5/public-audit.txt#L2) to the third [dashboard snapshot](evidence/pa5/public-load-metrics.txt#L3)
+and [alert screenshot](evidence/pa5/public-slo.png). The [load report](../load/RESULT.md)
+explains the scheduling change. The alert remains visible in the deployment's alert history.

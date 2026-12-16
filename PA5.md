@@ -1,0 +1,102 @@
+# PA5 · LeeTKOB
+
+[Public app](https://3.106.166.85.sslip.io/app) · [Version](https://3.106.166.85.sslip.io/version) · [Operations](https://3.106.166.85.sslip.io/ops) · [Load report](load/RESULT.md) · [Post-mortem](docs/postmortem/2026-12-16-premature-publish.md)
+
+The private `ACCESS.md` contains dedicated marking tokens. Sign in at `/app` as the class 1
+TA, student 1 and student 2 in separate tabs. Use the observer token only at `/ops`.
+The version endpoint reports the full Git commit built into the running image.
+
+## Walkthrough
+
+1. Choose **+ New lab** as the class 1 TA. Set a deadline a few minutes ahead. Add a
+   statement, matched `01.in` and `01.out` files and constraints such as the following.
+   The lab view displays the detected kind and the deduction for each rule.
+
+   ```json
+   [
+     {"text":"Do not call `std::sort`.","deduction":3},
+     {"text":"Use a fixed amount of storage and avoid dynamic allocation.","deduction":2}
+   ]
+   ```
+
+2. Submit two C++17 solutions that pass the tests. Use the banned call in the second one.
+   Status updates without a reload. Open a submission by number to see the test results.
+   No grade or constraint verdict is visible to students yet. An early appeal returns
+   HTTP 409 `not-published`.
+3. Open **review queue** as the TA. Refresh after the semantic checks finish. Decide all
+   required reviews. Check the cited lines before confirming a violation. A new violation
+   needs a source line and an explanation. After the deadline choose **Publish grades**.
+4. Each student opens their own submission number to inspect the mark and applied
+   deductions, evidence and explanation. A non-Accepted submission scores zero.
+5. Student 2 appeals a deduction. Open **Appeals** as the TA and reject with a reason.
+   The student sees the reason in the history. A rejection is final. To exercise acceptance,
+   use a separate open appeal. Acceptance restores the applicable points. A separate staff
+   correction records both marks, actor, timestamp and reason without changing the rejection.
+6. A request by student 1 to appeal student 2's submission returns HTTP 404 `not-found`.
+   The UI offers the form only on eligible deductions. To exercise both denied requests,
+   run the following in the signed-in student's browser console at `/app`, first as student
+   2 before publication and later as student 1. Enter student 2's submission number.
+
+   ```js
+   const id = Number(prompt('Student 2 submission number'));
+   const { api } = await import('/ui.js');
+   await api('POST', '/api/submissions/' + id + '/appeals', {
+     constraint: 'C1', reason: 'Please recheck the cited line.'
+   }).catch(error => console.log(error.res.status, error.json.type));
+   ```
+
+[Public walkthrough log](docs/evidence/pa5/verified-walkthrough.txt) · [Student view](docs/evidence/pa5/verified-student.png) · [Model traces](docs/evidence/pa5/verified-traces.txt) · [Appeal contract](docs/contract/appeals.md)
+
+## Product decisions
+
+- [FAQ 02–04](https://github.com/tkob-team/LeeTKOB-FAQ/blob/main/FAQ.md#faq-02) govern
+  submission history, the server deadline and non-Accepted results. New labs count the
+  latest eligible submission. Legacy API clients without a deadline close on publication.
+- [FAQ 06](https://github.com/tkob-team/LeeTKOB-FAQ/blob/main/FAQ.md#faq-06) covers the
+  notice before submission. [FAQ 08](https://github.com/tkob-team/LeeTKOB-FAQ/blob/main/FAQ.md#faq-08)
+  separates immediate judge feedback from confirmed deductions after publication.
+- [FAQ 09–12](https://github.com/tkob-team/LeeTKOB-FAQ/blob/main/FAQ.md#faq-09) require
+  staff decisions on uncertain verdicts, a random 10% sample of passes rounded up,
+  a score floor of zero, publication after the deadline and auditable adjustments.
+- [FAQ 13](https://github.com/tkob-team/LeeTKOB-FAQ/blob/main/FAQ.md#faq-13) allows one
+  appeal per deduction during the seven days after publication.
+  [FAQ 14](https://github.com/tkob-team/LeeTKOB-FAQ/blob/main/FAQ.md#faq-14) makes the
+  decision final. The route for a later correction is a documented staff adjustment.
+
+## Service objective
+
+At least **95%** of eligible submissions should receive a judge result within **60 seconds**
+over a rolling **15 minutes**, including time in the queue. The monitor runs every five
+seconds and counts overdue unfinished jobs and errors as misses. Open Operations, enter
+the submission number and inspect the timeline and structured logs. The alert history
+contains a breach during the public run at 06:17:55.724 UTC on 16 December 2026.
+[Metric definitions, traces and alert evidence](docs/observability.md).
+
+## Reproduce the burst
+
+Use Bash in the repository root and the load credential in the private access sheet.
+The script creates a new class 80 lab each time. A live run can consume model quota.
+
+```bash
+docker build -t leetkob-load load
+read -rsp 'Load credential: ' LOAD_SEED
+export LOAD_SEED
+docker run --rm -e BASE_URL=https://3.106.166.85.sslip.io -e LOAD_SEED leetkob-load
+unset LOAD_SEED
+```
+
+The runner has network access only. [Results, original output and screenshots](load/RESULT.md).
+
+## Deploy and roll back
+
+Run `sh deploy/deploy.sh --snapshot` in the extracted Git archive with its host configuration.
+On a checkout with a published release tag use `sh deploy/deploy.sh pa5`. Re-run the same
+command in the previous snapshot directory with the same Compose project to roll back.
+Compare `/version` against the intended commit after each change.
+[Configuration, steps and data safeguards](deploy/README.md).
+
+## Release status
+
+This is a pre-tag build. The final recording must be one continuous public walkthrough
+of at most ten minutes after tagging. The tag and recording have not been issued.
+Keep the submitted commit reachable through 22:00 on 30 December 2026, UTC+07:00.

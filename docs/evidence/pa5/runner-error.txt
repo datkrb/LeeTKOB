@@ -1,0 +1,26 @@
+(node:1015) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+Controlled simulation. Replayed lab 3 timing and usage with local responses. No provider network.
+2026-12-16T06:22:32Z
+node:fs:560
+  return binding.open(
+                 ^
+
+Error: EACCES: permission denied, open '/runner/run.mjs'
+    at Object.openSync (node:fs:560:18)
+    at Object.readFileSync (node:fs:444:35)
+    at getSourceSync (node:internal/modules/esm/load:45:17)
+    at defaultLoadSync (node:internal/modules/esm/load:161:34)
+    at ModuleLoader.load (node:internal/modules/esm/loader:831:12)
+    at ModuleLoader.loadAndTranslate (node:internal/modules/esm/loader:609:31)
+    at #createModuleJob (node:internal/modules/esm/loader:640:36)
+    at #getJobFromResolveResult (node:internal/modules/esm/loader:353:34)
+    at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:321:41)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:680:25) {
+  errno: -13,
+  code: 'EACCES',
+  syscall: 'open',
+  path: '/runner/run.mjs'
+}
+
+Node.js v22.24.0
