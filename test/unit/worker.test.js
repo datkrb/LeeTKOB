@@ -294,3 +294,53 @@ test('pass verdicts enter review queue according to samplePassRate while unsure 
     db.close();
   }
 });
+
+test('two sandbox slots can overlap while one lab spends its budget only once', async () => {
+  const db = open();
+  const { labId } = seedLabWithConstraints(db);
+  for (const studentId of [4, 5]) enqueueSubmission(db, { labId, studentId, code: 'int main(){}' });
+  let active = 0,
+    peak = 0,
+    calls = 0;
+  const worker = createWorkerLoop({
+    db,
+    concurrency: 2,
+    pollMs: 5,
+    maxUsdPerLab: 0.01,
+    modelOff: false,
+    judgeCode: async () => {
+      active++;
+      peak = Math.max(peak, active);
+      await delay(20);
+      active--;
+      return { status: 'accepted' };
+    },
+    callModel: async () => {
+      calls++;
+      await delay(20);
+      return {
+        costUsd: 0.01,
+        responseText: JSON.stringify({
+          verdicts: [{ constraint: 'C2', verdict: 'pass', evidence: [] }],
+        }),
+      };
+    },
+  });
+  try {
+    worker.start();
+    for (let i = 0; i < 100; i++) {
+      if (db.prepare("SELECT id FROM judge_jobs WHERE status='done'").all().length === 2) break;
+      await delay(10);
+    }
+    await worker.stop();
+    assert.equal(peak, 2);
+    assert.equal(calls, 1);
+    assert.equal(
+      db.prepare("SELECT id FROM constraint_verdicts WHERE reason='budget_exceeded'").all().length,
+      1,
+    );
+  } finally {
+    await worker.stop();
+    db.close();
+  }
+});
