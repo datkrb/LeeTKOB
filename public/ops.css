@@ -65,3 +65,6 @@ th {
   top: 0;
   background: #fff;
 }
+#access[hidden] {
+  display: none;
+}
