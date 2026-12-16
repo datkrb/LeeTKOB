@@ -303,7 +303,20 @@ export async function runModelWithLimits({
       };
     }
 
-    const e = /** @type {{ requestId?: string | null, latencyMs?: number }} */ (err ?? {});
+    const e = /** @type {{
+      requestId?: string | null,
+      latencyMs?: number,
+      status?: number,
+      code?: string,
+      cause?: { code?: string }
+    }} */ (err ?? {});
+    const httpStatus =
+      Number.isInteger(e.status) && e.status >= 400 && e.status <= 599 ? e.status : null;
+    const code = e.cause?.code ?? e.code;
+    const connectionCode =
+      httpStatus === null && typeof code === 'string' && /^[A-Z][A-Z0-9_]{1,39}$/.test(code)
+        ? code
+        : null;
     return {
       status: /** @type {const} */ ('error'),
       verdicts: allUnsure(expectedConstraints, 'model_error'),
@@ -318,6 +331,8 @@ export async function runModelWithLimits({
         latencyMs: Number(e.latencyMs ?? elapsed),
         costUsd: 0,
         status: /** @type {const} */ ('error'),
+        httpStatus,
+        connectionCode,
       },
     };
   } finally {

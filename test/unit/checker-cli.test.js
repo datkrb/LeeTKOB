@@ -176,3 +176,30 @@ test('MODEL_OFF=1 on published dev set produces valid predictions accepted by ev
     rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('dataset checker retries a 503 only once and logs both failed attempts', async () => {
+  const dir = createMiniDataset();
+  const callLogPath = join(dir, 'calls.jsonl');
+  try {
+    const result = await runDatasetChecker({
+      dataDir: dir,
+      outPath: join(dir, 'predictions.jsonl'),
+      callLogPath,
+      modelOff: false,
+      async callModel() {
+        throw Object.assign(new Error('service unavailable'), { status: 503 });
+      },
+    });
+    assert.equal(result.modelCalls, 2);
+    const calls = readFileSync(callLogPath, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    assert.deepEqual(
+      calls.map((call) => call.httpStatus),
+      [503, 503],
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
