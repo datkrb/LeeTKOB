@@ -60,6 +60,8 @@ test('two students receive published marks and only the owner can appeal', async
       const page = await signIn(token);
       students.push(page);
       await page.getByText('#1 Sorting').click();
+      await expect(page.getByRole('heading', { name: 'My submissions' })).toBeVisible();
+      await expect(page.locator('main')).not.toContainText('null');
       await page
         .locator('#f-code')
         .fill(index ? 'int main(){int a[2];std::sort(a,a+2);}' : 'int main(){}');
