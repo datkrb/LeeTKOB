@@ -1,7 +1,7 @@
 import { el, api } from './ui.js';
 import { newLabPage } from './new-lab.js';
 import { labPage } from './lab.js';
-import { reviewPage, appealsPage } from './reviews.js';
+import { reviewPage, appealsPage, appealByNumber } from './reviews.js';
 const $ = (s) => document.querySelector(s);
 const main = $('#main');
 const statusEl = $('#status');
@@ -100,6 +100,7 @@ function homePage(items) {
           ),
     ),
   );
+  if (me.role === 'student') main.append(appealByNumber());
 }
 
 route();

@@ -280,3 +280,28 @@ pre.code {
     margin-left: 0;
   }
 }
+.lookup summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+}
+.lookup .actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  align-items: end;
+}
+.lookup label {
+  display: grid;
+  gap: 0.3rem;
+}
+.lookup label:last-of-type,
+.lookup .notice {
+  grid-column: 1/-1;
+}
+.lookup button {
+  justify-self: start;
+}
+.lookup [role='status'] {
+  color: var(--ok);
+  margin-bottom: 0;
+}
