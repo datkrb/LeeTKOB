@@ -1,3 +1,4 @@
+import { listenForTest } from '../listen.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { open } from '../../src/db.js';
@@ -7,13 +8,12 @@ import { evaluateSlo } from '../../src/ops/metrics.js';
 
 test('one id joins HTTP, queue, worker and safe model metadata for a read-only observer', async (t) => {
   const db = open(':memory:', { seed: 'accounts' });
-  const server = createApp(db, { opsToken: 'observer', commit: '1'.repeat(40) }).listen(0);
-  await new Promise((resolve) => server.once('listening', resolve));
+  const server = createApp(db, { opsToken: 'observer', commit: '1'.repeat(40) });
+  const base = await listenForTest(server);
   t.after(async () => {
     await new Promise((resolve) => server.close(resolve));
     db.close();
   });
-  const base = `http://localhost:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}`;
   async function request(path, token = 'observer', body = undefined) {
     return fetch(base + path, {
       method: body ? 'POST' : 'GET',

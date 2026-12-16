@@ -1,3 +1,4 @@
+import { listenForTest } from '../test/listen.js';
 import { test, expect } from '@playwright/test';
 import { Buffer } from 'node:buffer';
 import { open } from '../src/db.js';
@@ -6,9 +7,8 @@ import { runWorkerOnce } from '../src/worker.js';
 
 test('two students receive published marks and only the owner can appeal', async ({ browser }) => {
   const db = open(':memory:', { seed: 'accounts' });
-  const server = createApp(db).listen(0, '127.0.0.1');
-  await new Promise((resolve) => server.once('listening', resolve));
-  const base = `http://127.0.0.1:${server.address().port}`;
+  const server = createApp(db);
+  const base = await listenForTest(server);
   const pages = [];
   async function signIn(token) {
     const page = await browser.newPage();

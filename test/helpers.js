@@ -1,11 +1,11 @@
+import { listenForTest } from './listen.js';
 // Start the slice in-process on a fresh in-memory database.
 import { open } from '../src/db.js';
 import { createApp } from '../src/app.js';
 
 export async function startApp(db = open()) {
-  const server = createApp(db).listen(0);
-  await new Promise((r) => server.once('listening', r));
-  const base = `http://localhost:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}`;
+  const server = createApp(db);
+  const base = await listenForTest(server);
 
   // A raw call: the test chooses every header, so it can send a broken one.
   /** @param {string} method @param {string} path @param {{ headers?: Record<string, string>, body?: string }} [init] */
