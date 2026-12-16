@@ -61,7 +61,7 @@ export function sampleWithinTransaction(db, labId, { rate, rng }) {
       .prepare(
         `SELECT cv.id, cv.in_queue
            FROM constraint_verdicts cv
-           JOIN submissions s ON s.id = cv.submission_id
+           JOIN counted_submissions s ON s.id = cv.submission_id
            WHERE s.lab_id = ? AND cv.verdict = 'pass'
            ORDER BY cv.id ASC`,
       )

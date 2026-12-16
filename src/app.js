@@ -1,7 +1,6 @@
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { send, problem, readJson } from './http.js';
-import { appliedDeduction, markFor } from './grades.js';
 import { isHardRule } from './hard-rules.js';
 import { submitOnce } from './queue.js';
 import { createReviews } from './reviews.js';
@@ -62,7 +61,7 @@ function validateLab(b) {
 
 /**
  * @param {any} db
- * @param {{ sampleRng?: () => number, samplePassRate?: number, allowReopen?: boolean }} [options]
+ * @param {{ sampleRng?: () => number, samplePassRate?: number }} [options]
  */
 export function createApp(db, options = {}) {
   const sampleRng = options.sampleRng ?? Math.random;
@@ -94,7 +93,7 @@ export function createApp(db, options = {}) {
       'INSERT INTO constraints (lab_id, code, text, kind, deduction) VALUES (?, ?, ?, ?, ?)',
     ),
     subFull: db.prepare(`SELECT s.id, s.lab_id, s.student_id, l.class_id, l.published_at,
-                           d.status, d.judge_output, d.compile_output, d.created_at, d.judged_at
+                           d.status, d.code, EXISTS (SELECT 1 FROM counted_submissions cs WHERE cs.id=s.id) AS counted, d.judge_output, d.compile_output, d.created_at, d.judged_at
                          FROM submissions s JOIN labs l ON l.id = s.lab_id
                          JOIN submission_details d ON d.submission_id = s.id WHERE s.id = ?`),
     mySubs: db.prepare(`SELECT s.id, d.status, d.judge_output, d.created_at
@@ -104,10 +103,7 @@ export function createApp(db, options = {}) {
                          FROM submissions s JOIN users u ON u.id = s.student_id
                          JOIN submission_details d ON d.submission_id = s.id
                          WHERE s.lab_id = ? ORDER BY s.id DESC`),
-    verdictsOf: db.prepare(`SELECT v.id, c.code AS constraint_code, c.kind, c.deduction,
-                              v.verdict, v.evidence_json, v.reason, v.decision
-                            FROM constraint_verdicts v JOIN constraints c ON c.id = v.constraint_id
-                            WHERE v.submission_id = ? ORDER BY c.id`),
+    deadline: db.prepare('SELECT deadline FROM lab_schedule WHERE lab_id=?'),
   };
 
   const whoIs = (req) => {
@@ -116,11 +112,7 @@ export function createApp(db, options = {}) {
   };
   const isStaff = (me, classId) => me.role === 'admin' || !!q.staff.get(classId, me.id);
   const reviews = createReviews(db, isStaff, { rate: samplePassRate, rng: sampleRng });
-  const appeals = createAppeals(
-    db,
-    isStaff,
-    options.allowReopen ?? process.env.ALLOW_REOPEN !== '0',
-  );
+  const appeals = createAppeals(db, isStaff);
   // Ids are positive integers; anything else names no resource (contract §1).
   const idFrom = (s) => (/^[1-9]\d{0,15}$/.test(s) ? Number(s) : null);
 
@@ -155,6 +147,7 @@ export function createApp(db, options = {}) {
       if (p[3] === 'review' && ['submissions', 'verdicts'].includes(p[1]))
         return reviews.decide(req, res, me, id, p[1]);
       if (p[1] === 'submissions' && p[3] === 'appeals') return appeals.file(req, res, me, id);
+      if (p[1] === 'submissions' && p[3] === 'adjustments') return appeals.adjust(req, res, me, id);
       if (p[1] === 'appeals' && p[3] === 'decision') return appeals.decide(req, res, me, id);
     }
 
@@ -181,10 +174,17 @@ export function createApp(db, options = {}) {
       if (!isStaff(me, lab.classId)) {
         return problem(res, 403, 'forbidden', 'Only staff of this class may create a lab');
       }
+      const deadline = body.deadline == null ? null : Date.parse(body.deadline);
+      if (
+        deadline !== null &&
+        (typeof body.deadline !== 'string' || !Number.isFinite(deadline) || deadline <= Date.now())
+      )
+        return problem(res, 400, 'invalid-body', 'Choose a future submission deadline.');
       db.exec('BEGIN IMMEDIATE');
       let labId;
       try {
         labId = Number(q.insertLab.run(lab.classId, lab.title, lab.statement).lastInsertRowid);
+        db.prepare('INSERT INTO lab_schedule(lab_id,deadline) VALUES(?,?)').run(labId, deadline);
         lab.tests.forEach((t, i) =>
           q.insertTest.run(labId, String(i + 1).padStart(2, '0'), t.input, t.output),
         );
@@ -234,6 +234,7 @@ export function createApp(db, options = {}) {
         classId: lab.class_id,
         title: lab.title,
         statement: lab.statement,
+        deadline: q.deadline.get(lab.id)?.deadline ?? null,
         publishedAt: lab.published_at,
         staff,
         constraints: q.constraintsOf.all(lab.id),
@@ -258,6 +259,8 @@ export function createApp(db, options = {}) {
       if (key !== undefined && !/^[A-Za-z0-9._:-]{1,128}$/.test(key))
         return problem(res, 400, 'invalid-body', 'Invalid Idempotency-Key');
       const result = submitOnce(db, { labId: lab.id, studentId: me.id, code, key });
+      if (result.error === 'deadline-passed')
+        return problem(res, 409, 'deadline-passed', 'The submission deadline has passed.');
       if (result.error === 'lab-published')
         return problem(res, 409, 'lab-published', 'This lab is closed.');
       if (result.error)
@@ -281,30 +284,20 @@ export function createApp(db, options = {}) {
         createdAt: s.created_at,
         judgedAt: s.judged_at,
       };
-      if (staff || s.published_at !== null) {
-        out.verdicts = q.verdictsOf.all(s.id).map((v) => ({
-          constraint: v.constraint_code,
-          kind: v.kind,
-          verdict: v.verdict,
-          evidence: JSON.parse(String(v.evidence_json)),
-          // A student sees the TA's decision and deduction, never an unreviewed model verdict.
-          ...(staff ? { id: v.id, reason: v.reason } : {}),
-          decision: v.decision,
-          deduction: v.deduction,
-          history: appeals.history(v.id),
-        }));
-        for (const verdict of out.verdicts) verdict.appliedDeduction = appliedDeduction(verdict);
-        if (s.published_at && s.status === 'accepted') out.mark = markFor(out.verdicts);
-      }
-      return send(res, 200, out);
+      return send(res, 200, {
+        ...out,
+        counted: Boolean(s.counted),
+        publishedAt: s.published_at,
+        ...(staff ? { code: s.code } : {}),
+        ...appeals.marks(s, staff),
+      });
     }
 
     if (req.method === 'GET' && p[1] === 'labs' && p.length === 4) {
       const lab = q.lab.get(idFrom(p[2]));
       if (!lab || !isStaff(me, lab.class_id)) return problem(res, 404, 'not-found', 'No such lab');
       if (p[3] === 'review') return send(res, 200, reviews.queue(lab));
-      if (p[3] === 'appeals')
-        return send(res, 200, { allowReopen: appeals.allowReopen, items: appeals.items(lab.id) });
+      if (p[3] === 'appeals') return send(res, 200, { items: appeals.items(lab.id) });
     }
     return problem(res, 404, 'not-found', 'No such route');
   }

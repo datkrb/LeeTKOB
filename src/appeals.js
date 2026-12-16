@@ -1,3 +1,4 @@
+import { createMarks } from './marks.js';
 import { problem, readJson, send } from './http.js';
 import { withTransaction } from './transaction.js';
 
@@ -7,14 +8,15 @@ function validReason(value) {
 
 // The verdict is the stable appeal ID. The last event decides its effective state.
 // Original TA decisions remain available even after the deduction is removed.
-export function createAppeals(db, isStaff, allowReopen) {
+export function createAppeals(db, isStaff) {
   const events = db.prepare(`SELECT e.state,e.reason,e.created_at AS at,u.name AS actor
     FROM appeal_events e JOIN users u ON u.id=e.actor_id WHERE e.verdict_id=? ORDER BY e.id`);
   const history = (id) => events.all(id);
+  const marks = createMarks(db, history);
   const append = db.prepare(
     'INSERT INTO appeal_events(verdict_id,actor_id,state,reason) VALUES(?,?,?,?)',
   );
-  const owner = db.prepare(`SELECT l.published_at,d.status FROM submissions s
+  const owner = db.prepare(`SELECT l.published_at,d.status FROM counted_submissions s
     JOIN labs l ON l.id=s.lab_id JOIN submission_details d ON d.submission_id=s.id
     WHERE s.id=? AND s.student_id=?`);
   const deduction = db.prepare(`SELECT v.id FROM constraint_verdicts v
@@ -44,6 +46,8 @@ export function createAppeals(db, isStaff, allowReopen) {
     if (!sub || me.role !== 'student') return problem(res, 404, 'not-found', 'No such submission');
     if (!sub.published_at)
       return problem(res, 409, 'not-published', 'Wait until the TA publishes the marks.');
+    if (Date.now() >= Date.parse(sub.published_at) + 7 * 86400000)
+      return problem(res, 409, 'appeal-expired', 'The seven-day appeal period has ended.');
     if (!validReason(body?.reason) || typeof body?.constraint !== 'string') {
       return problem(
         res,
@@ -74,7 +78,7 @@ export function createAppeals(db, isStaff, allowReopen) {
     if (!verdict || !isStaff(me, verdict.class_id) || !history(id).length) {
       return problem(res, 404, 'not-found', 'No such appeal');
     }
-    if (!validReason(body?.reason) || !['accept', 'reject', 'reopen'].includes(body.action)) {
+    if (!validReason(body?.reason) || !['accept', 'reject'].includes(body.action)) {
       return problem(
         res,
         400,
@@ -84,10 +88,8 @@ export function createAppeals(db, isStaff, allowReopen) {
     }
     const state = withTransaction(db, () => {
       const current = history(id).at(-1).state;
-      if (body.action === 'reopen') {
-        if (!allowReopen || current !== 'rejected') return null;
-      } else if (current !== 'open') return null;
-      const next = { accept: 'accepted', reject: 'rejected', reopen: 'open' }[body.action];
+      if (current !== 'open') return null;
+      const next = body.action === 'accept' ? 'accepted' : 'rejected';
       append.run(id, me.id, next, body.reason.trim());
       return next;
     });
@@ -100,5 +102,43 @@ export function createAppeals(db, isStaff, allowReopen) {
       );
     return send(res, 200, { id, state });
   }
-  return { file, decide, items, history, allowReopen };
+  async function adjust(req, res, me, id) {
+    const body = await readJson(req);
+    const sub = db
+      .prepare(
+        `SELECT s.id,l.class_id,l.published_at,d.status,1 AS counted
+      FROM counted_submissions s JOIN labs l ON s.lab_id=l.id
+      JOIN submission_details d ON d.submission_id=s.id WHERE s.id=?`,
+      )
+      .get(id);
+    if (!sub || !isStaff(me, sub.class_id))
+      return problem(res, 404, 'not-found', 'No such submission');
+    if (!sub.published_at) return problem(res, 409, 'not-published', 'Publish the lab first.');
+    if (
+      !Number.isFinite(body?.mark) ||
+      body.mark < 0 ||
+      body.mark > 10 ||
+      !validReason(body.reason)
+    ) {
+      return problem(res, 400, 'invalid-body', 'Supply a mark from 0 to 10 and a reason.');
+    }
+    const updated = withTransaction(db, () => {
+      const current = marks(sub, true);
+      if (current.verdicts.some((v) => v.history.at(-1)?.state === 'open')) return false;
+      db.prepare(
+        `INSERT INTO adjustments(submission_id,actor_id,previous,mark,deductions,reason)
+        VALUES(?,?,?,?,?,?)`,
+      ).run(id, me.id, current.mark, body.mark, current.deductions, body.reason.trim());
+      return true;
+    });
+    if (!updated)
+      return problem(
+        res,
+        409,
+        'appeal-conflict',
+        'Decide open appeals before correcting the mark.',
+      );
+    return send(res, 200, { id, mark: body.mark });
+  }
+  return { file, decide, items, marks, adjust };
 }

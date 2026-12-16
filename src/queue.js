@@ -52,6 +52,8 @@ export function submitOnce(db, { labId, studentId, code, key }) {
     if (db.prepare('SELECT published_at FROM labs WHERE id=?').get(labId).published_at) {
       return { error: 'lab-published' };
     }
+    const schedule = db.prepare('SELECT deadline FROM lab_schedule WHERE lab_id=?').get(labId);
+    if (schedule?.deadline && Date.now() >= schedule.deadline) return { error: 'deadline-passed' };
     const { submissionId } = insertSubmission(db, { labId, studentId, code });
     if (key)
       db.prepare(

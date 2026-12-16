@@ -39,12 +39,19 @@ export function createReviews(db, isStaff, sampling) {
                              JOIN users u ON u.id = s.student_id
                              JOIN constraints c ON c.id = v.constraint_id
                              JOIN submission_details d ON d.submission_id = s.id
-                             WHERE s.lab_id = ? AND v.in_queue = 1
+                             WHERE s.id IN (SELECT id FROM counted_submissions) AND s.lab_id = ? AND v.in_queue = 1
                              ORDER BY s.id, c.id`),
-    verdict: db.prepare(`SELECT v.id, l.class_id,l.published_at FROM constraint_verdicts v
+    verdict:
+      db.prepare(`SELECT v.id, v.verdict,v.decision,v.evidence_json,d.code,l.class_id,l.published_at FROM constraint_verdicts v
+                         JOIN submission_details d ON d.submission_id=v.submission_id
                          JOIN submissions s ON s.id = v.submission_id
                          JOIN labs l ON l.id = s.lab_id WHERE v.id = ?`),
-    decideVerdict: db.prepare('UPDATE constraint_verdicts SET decision = ? WHERE id = ?'),
+    decideVerdict: db.prepare(
+      'UPDATE constraint_verdicts SET decision=?,verdict=?,evidence_json=? WHERE id=?',
+    ),
+    logReview: db.prepare(
+      'INSERT INTO review_events(verdict_id,actor_id,previous,outcome,reason) VALUES(?,?,?,?,?)',
+    ),
     // Once every routed verdict of a submission is decided, the submission-level decision
     // (the PA#2 publish rule) follows: confirm if any violation was confirmed.
     settleSubmission: db.prepare(`UPDATE submissions SET decision = CASE WHEN EXISTS (
@@ -60,7 +67,7 @@ export function createReviews(db, isStaff, sampling) {
     publish: db.prepare(
       "UPDATE labs SET published_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=? AND published_at IS NULL",
     ),
-    pending: db.prepare(`SELECT COUNT(*) AS n FROM submissions s WHERE s.lab_id=? AND (
+    pending: db.prepare(`SELECT COUNT(*) AS n FROM counted_submissions s WHERE s.lab_id=? AND (
       (s.verdict IN ('violation','unsure') AND s.decision IS NULL)
       OR EXISTS(SELECT 1 FROM judge_jobs j WHERE j.submission_id=s.id AND j.status IN ('queued','running'))
       OR EXISTS(SELECT 1 FROM submission_details d WHERE d.submission_id=s.id AND d.status IN ('queued','judging'))
@@ -69,6 +76,9 @@ export function createReviews(db, isStaff, sampling) {
   };
 
   function publish(res, labId) {
+    const schedule = db.prepare('SELECT deadline FROM lab_schedule WHERE lab_id=?').get(labId);
+    if (schedule?.deadline > Date.now())
+      return problem(res, 409, 'lab-open', 'Wait until the submission deadline.');
     // Serialize sampling, counting and publication with worker commits and new submissions.
     const pending = withTransaction(db, () => {
       if (q.lab.get(labId).published_at) return 0;
@@ -121,21 +131,50 @@ export function createReviews(db, isStaff, sampling) {
       const target = legacy ? q.submission.get(id) : q.verdict.get(id);
       if (!target || !isStaff(me, target.class_id)) return 'missing';
       if (target.published_at) return 'published';
-      if (!['confirm', 'overturn'].includes(body?.decision)) return 'invalid';
-      if (legacy) q.review.run(body.decision, id);
-      else {
-        q.decideVerdict.run(body.decision, id);
-        q.settleSubmission.run(id);
+      const classic = ['confirm', 'overturn'].includes(body?.decision);
+      if (legacy) {
+        if (!classic) return 'invalid';
+        q.review.run(body.decision, id);
+        return 'ok';
       }
+      if (!classic && !['pass', 'violation'].includes(body?.outcome)) return 'invalid';
+      const upheld = classic
+        ? body.decision === 'confirm' && target.verdict === 'violation'
+        : body.outcome === 'violation';
+      const previous = target.decision === 'overturn' ? 'pass' : target.verdict;
+      const outcome = upheld ? 'violation' : 'pass';
+      const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+      if (reason.length > 2000) return 'invalid';
+      let evidence = target.evidence_json;
+      if (upheld && (previous !== 'violation' || body.line != null)) {
+        const line = body.line;
+        const source = target.code.split(/\r?\n/)[line - 1];
+        if (!Number.isInteger(line) || !source?.trim() || !reason) return 'evidence';
+        evidence = JSON.stringify([{ line, text: source }]);
+      }
+      const decision = classic ? body.decision : upheld ? 'confirm' : 'overturn';
+      q.logReview.run(id, me.id, previous, outcome, reason);
+      q.decideVerdict.run(decision, upheld ? 'violation' : target.verdict, evidence, id);
+      q.settleSubmission.run(id);
       return 'ok';
     });
     if (result === 'missing')
       return problem(res, 404, 'not-found', legacy ? 'No such submission' : 'No such verdict');
     if (result === 'published')
       return problem(res, 409, 'lab-published', 'Published marks can only change through appeals.');
+    if (result === 'evidence')
+      return problem(
+        res,
+        400,
+        'invalid-body',
+        'A new violation requires a valid source line and reason.',
+      );
     if (result === 'invalid')
       return problem(res, 400, 'invalid-body', 'decision must be confirm or overturn');
-    return send(res, 200, { id, decision: body.decision });
+    return send(res, 200, {
+      id,
+      decision: body.decision ?? (body.outcome === 'pass' ? 'overturn' : 'confirm'),
+    });
   }
   const legacyQueue = (id) => q.byLab.all(id).filter((s) => needsReview(s.verdict));
   return { publish, queue, decide, legacyQueue };

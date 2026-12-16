@@ -87,6 +87,35 @@ CREATE TABLE IF NOT EXISTS constraint_verdicts (
   in_queue INTEGER NOT NULL DEFAULT 0 CHECK (in_queue IN (0, 1)),
   UNIQUE (submission_id, constraint_id)
 );
+CREATE TABLE IF NOT EXISTS lab_schedule (
+  lab_id INTEGER PRIMARY KEY REFERENCES labs(id),
+  deadline INTEGER
+);
+CREATE VIEW IF NOT EXISTS counted_submissions AS
+  SELECT s.* FROM submissions s
+  WHERE NOT EXISTS (SELECT 1 FROM lab_schedule WHERE lab_id=s.lab_id)
+    OR NOT EXISTS (SELECT 1 FROM submissions newer WHERE newer.lab_id=s.lab_id
+      AND newer.student_id=s.student_id AND newer.id>s.id);
+CREATE TABLE IF NOT EXISTS review_events (
+  id INTEGER PRIMARY KEY,
+  verdict_id INTEGER NOT NULL REFERENCES constraint_verdicts(id),
+  actor_id INTEGER NOT NULL REFERENCES users(id),
+  previous TEXT NOT NULL,
+  outcome TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS review_history ON review_events(verdict_id,id);
+CREATE TABLE IF NOT EXISTS adjustments (
+  id INTEGER PRIMARY KEY,
+  submission_id INTEGER NOT NULL REFERENCES submissions(id),
+  actor_id INTEGER NOT NULL REFERENCES users(id),
+  previous REAL NOT NULL,
+  mark REAL NOT NULL CHECK(mark BETWEEN 0 AND 10),
+  deductions REAL NOT NULL,
+  reason TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
 CREATE TABLE IF NOT EXISTS submission_keys (
   lab_id INTEGER NOT NULL REFERENCES labs(id),
   student_id INTEGER NOT NULL REFERENCES users(id),
