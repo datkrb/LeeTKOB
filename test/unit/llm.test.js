@@ -99,6 +99,8 @@ test('callGeminiSemanticModel sends API key in header and extracts requestId, to
   const instructions = systemInstruction.parts[0].text;
   assert.match(instructions, /Evaluate each constraint independently/);
   assert.match(instructions, /cited code proves that specific violation/);
+  assert.match(instructions, /track the allocated blocks separately from the pointer variables/);
+  assert.match(instructions, /Freeing the replacement later only releases the replacement/);
   assert.equal(res.requestId, 'req-gemini-abc123');
   assert.equal(res.promptTokens, 500);
   assert.equal(res.outputTokens, 200);
