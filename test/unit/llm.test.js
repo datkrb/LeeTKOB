@@ -95,6 +95,12 @@ test('callGeminiSemanticModel sends API key in header and extracts requestId, to
   assert.ok(captured);
   assert.equal(captured.url.includes('fake-key-for-unit-test'), false);
   assert.equal(captured.init.headers['x-goog-api-key'], 'fake-key-for-unit-test');
+  const { systemInstruction } = JSON.parse(captured.init.body);
+  const instructions = systemInstruction.parts[0].text;
+  assert.match(instructions, /Evaluate each constraint independently/);
+  assert.match(instructions, /cited code proves that specific violation/);
+  assert.match(instructions, /track the allocated blocks separately from the pointer variables/);
+  assert.match(instructions, /Freeing the replacement later only releases the replacement/);
   assert.equal(res.requestId, 'req-gemini-abc123');
   assert.equal(res.promptTokens, 500);
   assert.equal(res.outputTokens, 200);
