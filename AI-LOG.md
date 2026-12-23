@@ -325,4 +325,6 @@ Asked for: "chrome đã mở, lấy PA5 về làm".
   [Final states and traces](docs/evidence/pa5/release-check.txt).
 - The longer prompt costs more. The same two programs cost $0.0023280 in lab 5 against $0.0017449
   in lab 2. [The load report](load/RESULT.md#model-spend) states the effect on the cap.
-- No manual code in this entry. The tag, recording and submission are team actions.
+- After the student's explicit approval, the assistant created the shared recording folder and was
+  asked to merge PR #23, tag `pa5` and deploy that tag. This entry was written before those steps.
+- No manual code in this entry. The student makes the recording and hands in the submission.

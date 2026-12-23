@@ -119,8 +119,9 @@ Compare `/version` against the intended commit after each change.
 The submitted commit is the one tagged `pa5`. [Version](https://3.106.166.85.sslip.io/version)
 must report the same full SHA until 22:00 on 30 December 2026, UTC+07:00.
 
-Walkthrough recording: **LINK PENDING** (one continuous take of at most ten minutes, made
-on the public URL after tagging; the shared URL is reserved before the tag).
+[Walkthrough recording](https://drive.google.com/drive/folders/12UJWMEwsG0HgKojftnLpnTjq8SmZ6so1?usp=sharing):
+one continuous take of at most ten minutes on the public URL. The folder link was reserved
+before the tag. The recording is made after tagging and added to it.
 
 CI was green on all five required checks for every PA5 pull request:
 [#19](https://github.com/datkrb/LeeTKOB/actions/runs/49752086088),
