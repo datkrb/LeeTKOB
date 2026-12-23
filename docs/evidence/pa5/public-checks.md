@@ -26,6 +26,9 @@ Retrieve any original capture or intermediate test run with
 2026-12-16T06:17:07.081Z {"lab":2,"ops":{"id":2,"calls":2,"cost":0.0017449000000000002,"model":"all-models"}}
 ```
 
+On 23 December the same two programs and a pair that tests cleanup ran on `c5e67d1` with the live
+model. [Final states and traces of submissions 86–89](release-check.txt).
+
 ## Appeals
 
 `public-accept.txt`

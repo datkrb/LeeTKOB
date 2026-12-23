@@ -85,6 +85,12 @@ the recorded cost was **$0.0505078**. The cap is checked before each call. Call 
 the lab $0.0005078 over the $0.05 threshold. The remaining nine semantic verdicts became
 `unsure` for manual review. These are application cost metrics, not a provider invoice.
 
+The semantic prompt became longer on 22–23 December. The same two programs cost a third more
+on the new build ([$0.0023280 for submissions 86 and 87](../docs/evidence/pa5/release-check.txt)
+against $0.0017449 in lab 2). A new burst should therefore reach the $0.05 cap after fewer
+than 71 calls and leave more than nine verdicts `unsure`. That is the cap working as intended.
+It does not affect the judge results. We have not run a second live-model burst.
+
 ## Comparison runs
 
 | Run and UTC start | Build | Final | Arrival spread | p50 | p95 | Drain |

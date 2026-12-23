@@ -17,7 +17,7 @@ commit gắn tag `pa5` từ ngày 24/12 đến **22:00 ngày 30/12/2026**.
 Tên file mới là đề xuất. Mỗi mục được đánh dấu sau khi đã kiểm tra kết quả và lưu bằng chứng.
 Cập nhật ngày 16/12. [Bản chạy và hướng dẫn](PA5.md), [số liệu đo](load/RESULT.md),
 [bằng chứng](docs/evidence/pa5/) và [tự đánh giá tạm tính](SELF_ASSESSMENT_REPORT.md).
-Các phần CI từ xa, tag và video còn để trống. Kiểm tra rollback đã dùng Docker local.
+CI từ xa đã xanh ở PR #19–#22 và `main` ngày 23/12. Phần tag và video còn để trống. Kiểm tra rollback đã dùng Docker local.
 Phần tải sau tối ưu dùng model giả lập trên EC2, có ghi nhãn trong báo cáo.
 
 ## Phase 0 · FAQ và contract
