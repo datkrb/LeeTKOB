@@ -109,6 +109,8 @@ The runner has network access only. [Results, original output and screenshots](l
 Run `sh deploy/deploy.sh --snapshot` in the extracted Git archive with its host configuration.
 On a checkout with a published release tag use `sh deploy/deploy.sh pa5`. Re-run the same
 command in the previous snapshot directory with the same Compose project to roll back.
+On the marking VM add `--prepare` each time, because its Caddy container is
+[shared with another site](deploy/README.md#marking-host-shared-proxy).
 Compare `/version` against the intended commit after each change.
 [Configuration, steps and data safeguards](deploy/README.md).
 

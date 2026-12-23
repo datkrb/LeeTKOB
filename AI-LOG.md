@@ -286,6 +286,19 @@ Tool used throughout this checkpoint: Codex. Local commits only.
 
 Intermediate PA5 files cited by name are available with `git show 5cf770f:docs/evidence/pa5/<filename>`.
 
+### Semantic prompt fixes · 22–23 December 2026 (Nguyễn Ngọc Đại)
+
+This entry was reconstructed from the commits during the release review. The assistant used for
+the fixes and what was rejected on the way are for the author to add.
+
+- Changed: `ca5bddc` makes each violation match its exact constraint text. `ca12012` follows
+  the original and replacement allocations separately before a cleanup verdict. `424e3cf`
+  separates in-place storage from extra buffers and correct block size from block lifetime.
+- Checks: the three commits extend `test/unit/llm.test.js` and add
+  `test/unit/semantic-scope.test.js`. The real-model `eval` job passed on
+  [PR #22](https://github.com/datkrb/LeeTKOB/actions/runs/51134297658) and on
+  [`main`](https://github.com/datkrb/LeeTKOB/actions/runs/51138110054).
+
 ### Release review · 23 December 2026 (Nguyễn Hà Đạt)
 
 Tool: Claude Code (Opus 5.6) with Claude in Chrome, on the student's signed-in Classroom.

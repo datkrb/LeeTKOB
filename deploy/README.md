@@ -46,12 +46,27 @@ application images, and waits for the services. Inspect the full SHA with
 Check [the app](https://3.106.166.85.sslip.io/app), [operations](https://3.106.166.85.sslip.io/ops)
 and a test submission. Avoid printing expanded Compose configuration.
 
+### Marking host: shared proxy
+
+Since 18 December the marking VM also serves another site through the PA5 Caddy container.
+Its configuration is mounted from the older release directory `c4c39c9…` on that host and is
+not in this repository. Keep that directory. For every upgrade or rollback on this host, run
+
+```sh
+sh deploy/deploy.sh --snapshot --prepare
+```
+
+It replaces web and worker only. Caddy keeps running and finds the new web container by its
+service name. Without `--prepare`, Compose recreates Caddy from this repository's definition
+and the other site goes offline.
+
 ## Rollback
 
 Wait for active jobs to finish and take an SQLite online backup before a risky upgrade.
 Keep the previous release directory, the matching private configuration and the Compose
 project name. In that directory, run `sh deploy/deploy.sh --snapshot` again, or run
 `sh deploy/deploy.sh <previous-PA5-SHA>` in a checkout with the commit available.
+On the marking host add `--prepare` in both cases.
 Verify the previous SHA, access, queue and a known lab. Never remove the data volume.
 
 For the initial PA4 cutover the original stack and data volume are separate. To return to it,

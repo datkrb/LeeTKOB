@@ -193,7 +193,7 @@ tar xf "../../lee-$sha.tar.gz"
 test "$(cat deploy/revision)" = "$sha"
 ln -s "$HOME/LeeTKOB/.env" .env
 for f in .env.host .env.provider .env.marking; do ln -s "../../$f" "$f"; done
-sh deploy/deploy.sh --snapshot
+sh deploy/deploy.sh --snapshot --prepare
 curl -fsS https://3.106.166.85.sslip.io/version
 ```
 
@@ -201,7 +201,9 @@ Từ repo local chạy `node --env-file=.env.marking scripts/verify-pa5.mjs HEAD
 Lệnh chỉ đọc, kiểm tra SHA, sáu tài khoản, quyền observer, trace #3 và 80 sinh viên tải.
 Máy mới chưa có trace thì bỏ số 3. Nếu đổi tên miền, rà cả URL cố định trong script trước khi gửi token.
 
-Rollback PA5 bằng cách vào thư mục SHA cũ và chạy lại `sh deploy/deploy.sh --snapshot` cùng project.
+VM chấm dùng chung Caddy với một trang khác nên luôn thêm `--prepare` để chỉ thay web và worker.
+Không xóa thư mục release `c4c39c9…` vì Caddy đang đọc cấu hình ở đó.
+Rollback PA5 bằng cách vào thư mục SHA cũ và chạy lại `sh deploy/deploy.sh --snapshot --prepare` cùng project.
 Đối chiếu version, queue và lab. PA4 vẫn có volume riêng. Muốn quay lại PA4 phải chuyển proxy và cập nhật DNS
 theo [rollback](deploy/README.md). Không xóa volume. PA4 không đáp ứng điều kiện chấm PA5.
 
