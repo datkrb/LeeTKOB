@@ -314,4 +314,15 @@ Asked for: "chrome đã mở, lấy PA5 về làm".
   rule. Its probe passed an object where `checkHardRule` takes the text. The corrected probe
   detected the ordinary calls and showed three disguised calls that still pass. They are listed
   in the self-assessment; the checker was not changed on release day.
-- No manual code in this entry. The tag, deployment, recording and submission are team actions.
+- Deployment: the student gave the VM key file and asked for the deployment from this machine. The
+  assistant took an online SQLite backup, then deployed `c5e67d1` with `--prepare`.
+- Rejected: the documented full deploy command. A read-only look at the VM first showed that Caddy
+  now also serves another site from a configuration outside this repository. The full command
+  would have taken that site offline. [The guide](deploy/README.md#marking-host-shared-proxy) is corrected.
+- Checked with the production model `all-models` on two new labs through the HTTP API. The hard and
+  semantic verdicts of all four programs were correct, including a leak on reallocation. The early
+  appeal gave 409, the rejected appeal kept its reason and the foreign appeal gave 404.
+  [Final states and traces](docs/evidence/pa5/release-check.txt).
+- The longer prompt costs more. The same two programs cost $0.0023280 in lab 5 against $0.0017449
+  in lab 2. [The load report](load/RESULT.md#model-spend) states the effect on the cap.
+- No manual code in this entry. The tag, recording and submission are team actions.
