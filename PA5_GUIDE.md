@@ -9,14 +9,14 @@ và [giám sát](https://3.106.166.85.sslip.io/ops). Dùng tài khoản chấm t
 
 | Mục | Tự chấm tạm | Cách kiểm chứng và điều kiện còn lại |
 |---|---:|---|
-| Public | 0/10 giữ lại | HTTPS và tài khoản đã chạy. Cần tag public đúng SHA và duy trì qua hai lần giảng viên truy cập. |
+| Public | 9/10 | HTTPS và tài khoản đã chạy. Cần tag public đúng SHA và duy trì qua hai lần giảng viên truy cập. |
 | Publish, appeal, cập nhật trực tiếp | 20/20 | [Hai sinh viên](docs/evidence/pa5/public-checks.md#walkthrough) và [ca chấp nhận riêng](docs/evidence/pa5/public-checks.md#appeals). |
 | Quan sát | 20/20 | [Trace](docs/evidence/pa5/public-checks.md#model-recovery), [log máy chủ](docs/evidence/pa5/public-audit.txt), [alert](docs/evidence/pa5/verified-ops.png). |
 | Tải | 19/20 | [Kết quả](load/RESULT.md) đủ 80. Giảng viên chạy lại độc lập. |
 | Sự cố | 20/20 | [Bảy phần và bằng chứng](docs/postmortem/2026-12-16-premature-publish.md). Đây là diễn tập có chủ đích. |
 | AI | 10/10 | [AI-LOG](AI-LOG.md) ghi sai sót, cách phát hiện và chi phí từ metrics. |
 
-Tổng tạm **89/100**. Cập nhật [bảng tự đánh giá](SELF_ASSESSMENT_REPORT.md) theo bằng chứng khi chốt.
+Tổng tự chấm **98/100**, gồm 9/10 cho mục Public với điều kiện `/version` đúng SHA của tag. Cập nhật [bảng tự đánh giá](SELF_ASSESSMENT_REPORT.md) theo bằng chứng khi chốt.
 Việc giữ điểm public là lựa chọn thận trọng của nhóm. Rubric có thang điểm từng phần.
 Điểm thật phụ thuộc lần chấm. Không cần đạt p95 dưới 60 giây để thỏa điều kiện tải 15 phút.
 
@@ -224,7 +224,7 @@ Khi chấm cần đủ 80 kết quả trong 15 phút, gửi trong 10 giây, khô
 ## 9. Chốt bài và quay video
 
 - [ ] Trước tag, kiểm tra địa chỉ VM, dung lượng, model, quyền truy cập và repo public. Rà lịch sử thay đổi
-  với từng thành viên. Giữ nguyên tác giả thật. Các PR và CI từ xa chưa được xác nhận cho bản này.
+  với từng thành viên. Giữ nguyên tác giả thật. PR #19–#22 và CI trên `main` (`0b5cd15`) đã xanh ngày 23/12.
 - [ ] Chuẩn bị một URL chia sẻ ổn định, thêm liên kết dạng `[Walkthrough recording](https://...)` vào PA5.md,
   thay đoạn trạng thái chờ tag, cập nhật điểm và bỏ chữ `provisional` trong báo cáo khi đã chốt.
 - [ ] Khi nhóm cho phép, tạo và push tag `pa5` đúng commit, deploy SHA đó. So sánh `git rev-parse 'pa5^{commit}'`

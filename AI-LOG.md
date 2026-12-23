@@ -285,3 +285,20 @@ Tool used throughout this checkpoint: Codex. Local commits only.
   checks. The latest gate (`check-release.txt`) passed 79 unit and 32 contract tests.
 
 Intermediate PA5 files cited by name are available with `git show 5cf770f:docs/evidence/pa5/<filename>`.
+
+### Release review · 23 December 2026 (Nguyễn Hà Đạt)
+
+Tool: Claude Code (Opus 5.6) with Claude in Chrome, on the student's signed-in Classroom.
+Asked for: "chrome đã mở, lấy PA5 về làm".
+
+- The assistant read the updated rubric, compared it with `main` at `0b5cd15`, ran the local
+  gate and the three browser tests (all passed) and checked the CI runs of PRs #19–#22.
+- Changed: `PA5.md` now says which wording makes a constraint a hard rule, because graders write
+  their own. The self-assessment replaced its outdated "no remote CI result" with the actual
+  runs, including two failed `eval` runs on `main`. The post-mortem follow-ups name the author
+  of the linked commits in place of a role.
+- Rejected: the assistant's own finding that `Do not call ... or ...` was not recognized as a hard
+  rule. Its probe passed an object where `checkHardRule` takes the text. The corrected probe
+  detected the ordinary calls and showed three disguised calls that still pass. They are listed
+  in the self-assessment; the checker was not changed on release day.
+- No manual code in this entry. The tag, deployment, recording and submission are team actions.

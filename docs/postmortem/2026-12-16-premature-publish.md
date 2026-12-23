@@ -55,6 +55,6 @@ the subsequent latest-submission and staff-audit changes. The first two tests in
 
 | Owner | Status | Action and evidence |
 | --- | --- | --- |
-| Backend maintainer | Done | Serialize publication, queue admission and worker completion. See [submission transaction](../../src/queue.js) and [review transaction](../../src/reviews.js). |
-| Test maintainer | Done | Detect the gap on every contract run using the [blocked model test](../../test/contract/appeals.contract.test.js#L53) in the [gate](../../.github/workflows/ci.yml). |
-| Grading maintainer | Done | Protect ordinary review after publication and cover final appeals and separate manual corrections in [the contract suite](../../test/contract/appeals.contract.test.js). The later FAQ revision `a3d309a` supersedes the original appeal scenario. |
+| Nguyễn Ngọc Đại (23120226) | Done | Serialize publication, queue admission and worker completion. See [submission transaction](../../src/queue.js) and [review transaction](../../src/reviews.js). |
+| Nguyễn Ngọc Đại (23120226) | Done | Detect the gap on every contract run using the [blocked model test](../../test/contract/appeals.contract.test.js#L53) in the [gate](../../.github/workflows/ci.yml). |
+| Nguyễn Ngọc Đại (23120226) | Done | Protect ordinary review after publication and cover final appeals and separate manual corrections in [the contract suite](../../test/contract/appeals.contract.test.js). The later FAQ revision `a3d309a` supersedes the original appeal scenario. |

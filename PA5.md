@@ -12,7 +12,9 @@ The version endpoint reports the full Git commit built into the running image.
 
 1. Choose **+ New lab** as the class 1 TA. Set a deadline a few minutes ahead. Add a
    statement, matched `01.in` and `01.out` files and constraints such as the following.
-   The lab view displays the detected kind and the deduction for each rule.
+   The lab view displays the detected kind and the deduction for each rule. A constraint is
+   `hard` only when it starts with `Do not use` or `Do not call` and names the banned items
+   in backticks. Any other wording, such as `Don't use`, goes to the model as `semantic`.
 
    ```json
    [
@@ -112,6 +114,18 @@ Compare `/version` against the intended commit after each change.
 
 ## Release status
 
-This is a pre-tag build. The final recording must be one continuous public walkthrough
-of at most ten minutes after tagging. The tag and recording have not been issued.
-Keep the submitted commit reachable through 22:00 on 30 December 2026, UTC+07:00.
+The submitted commit is the one tagged `pa5`. [Version](https://3.106.166.85.sslip.io/version)
+must report the same full SHA until 22:00 on 30 December 2026, UTC+07:00.
+
+Walkthrough recording: **LINK PENDING** (one continuous take of at most ten minutes, made
+on the public URL after tagging; the shared URL is reserved before the tag).
+
+CI was green on all five required checks for every PA5 pull request:
+[#19](https://github.com/datkrb/LeeTKOB/actions/runs/49752086088),
+[#20](https://github.com/datkrb/LeeTKOB/actions/runs/49755259874),
+[#21](https://github.com/datkrb/LeeTKOB/actions/runs/49758571453) and
+[#22](https://github.com/datkrb/LeeTKOB/actions/runs/51134297658), and on
+[`main` at 0b5cd15](https://github.com/datkrb/LeeTKOB/actions/runs/51138110054). The `eval` job
+calls the real model and failed on two `main` runs on 16 December, after
+[#19](https://github.com/datkrb/LeeTKOB/actions/runs/49754488050) and
+[#21](https://github.com/datkrb/LeeTKOB/actions/runs/49759627530) were merged.
